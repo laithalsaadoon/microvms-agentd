@@ -23,8 +23,9 @@ implementation defects.
 
 ## Explicit markers
 
-No explicit marker comments matched the source-and-configuration scan. The
-alternatives were `TODO`, `FIXME`, `HACK`, `XXX`, `// REFACTOR`, and
+The source-and-configuration scan matches no debt marker. Its only matches
+are word lists under `.vale/styles/` and the guard tooling under `tools/`,
+which reads the `TODO` directive of a test report. The alternatives were `TODO`, `FIXME`, `HACK`, `XXX`, `// REFACTOR`, and
 `# DEPRECATED`. Historical analysis prose describing these searches was excluded.
 The scan can be repeated with:
 

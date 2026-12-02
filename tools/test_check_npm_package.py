@@ -123,6 +123,22 @@ class PackTests(Scratch):
         dest.mkdir()
         self.assertEqual(NPM["pack"](package, dest), dest / "pkg-1.0.0.tgz")
 
+    def test_npm_11s_array_names_the_tarball(self):
+        answer = json.dumps([{"name": "pkg", "filename": "pkg-1.0.0.tgz"}])
+        self.assertEqual(NPM["packed_filename"](answer), "pkg-1.0.0.tgz")
+
+    def test_npm_12s_object_names_the_tarball(self):
+        answer = json.dumps({"pkg": {"name": "pkg", "filename": "pkg-1.0.0.tgz"}})
+        self.assertEqual(NPM["packed_filename"](answer), "pkg-1.0.0.tgz")
+
+    def test_an_answer_that_names_no_tarball_fails(self):
+        for answer in ("", "[]", "{}", '{"a": {}, "b": {}}', '[{"name": "pkg"}]'):
+            with self.subTest(answer=answer):
+                with self.assertRaisesRegex(
+                    PackageError, "npm pack printed no tarball"
+                ):
+                    NPM["packed_filename"](answer)
+
     def test_a_package_npm_cant_pack_fails(self):
         package = self.package({"name": "pkg"})
         (package / "package.json").write_text("{", encoding="utf-8")

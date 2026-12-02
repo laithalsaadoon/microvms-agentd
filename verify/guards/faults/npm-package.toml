@@ -8,7 +8,7 @@
 [[family]]
 guard = "tools/check-npm-package.py"
 run = [
-  ["npx", "-y", "-p", "@napi-rs/cli@3.10.9", "napi", "build", "--manifest-path", "Cargo.toml", "--package", "microvms-js", "--platform", "--output-dir", ".", "--cwd", "bindings/microvms-js"],
+  ["npx", "-y", "-p", "@napi-rs/cli@3.10.12", "napi", "build", "--manifest-path", "Cargo.toml", "--package", "microvms-js", "--platform", "--output-dir", ".", "--cwd", "bindings/microvms-js"],
   ["./tools/check-npm-package.py"],
 ]
 expect = "exit-nonzero"
@@ -37,3 +37,16 @@ transform = { file = "bindings/microvms-js/package.json", replace = "    \"index
 id = "npm-package-attw-no-root-entrypoint"
 message = "attw: the root entrypoint `.` isn't in the report"
 transform = { file = "bindings/microvms-js/package.json", replace = "\"types\": \"index.d.ts\",\n", with = "\"types\": \"index.d.ts\",\n  \"exports\": { \"./package.json\": \"./package.json\" },\n" }
+
+# The reader of `npm pack --json`'s answer: npm 12 prints an object keyed by package name where
+# npm 11 and earlier printed an array, and a reader that knows only the array fails every package.
+[[family]]
+guard = "test_check_npm_package.py"
+run = ["uv", "run", "python", "-m", "unittest", "discover", "-s", "tools", "-p", "test_check_npm_package.py"]
+expect = "exit-nonzero"
+suite = "script"
+
+[[family.fault]]
+id = "npm-package-unit-pack-object-answer"
+message = "ERROR: test_npm_12s_object_names_the_tarball ("
+transform = { file = "tools/check-npm-package.py", replace = "        if isinstance(packed, dict):\n            (entry,) = packed.values()\n        else:\n            entry = packed[0]\n", with = "        entry = packed[0]\n" }

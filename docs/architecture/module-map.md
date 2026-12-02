@@ -5,8 +5,9 @@ and ending with the adapters and portable models. `Cargo.toml:2-14`
 
 ## microvms-protocol
 
-The shared wire contract defines execution, file-transfer, health, lifecycle-hook, identity, and tunnel types used by the daemon and client stack. `crates/protocol/src/lib.rs:30-35` Its module declarations are the starting point for a wire-format change; transport implementations live in their consumers. `crates/protocol/src/lib.rs:16-21`
+The shared wire contract defines discovery, execution, file-transfer, health, lifecycle-hook, identity, and tunnel types used by the daemon and client stack. `crates/protocol/src/lib.rs:29-35` Its module declarations are the starting point for a wire-format change; transport implementations live in their consumers. `crates/protocol/src/lib.rs:16-21`
 
+- `crates/protocol/src/discovery.rs:2`
 - `crates/protocol/src/exec.rs:2`
 - `crates/protocol/src/health.rs:2`
 - `crates/protocol/src/hook.rs:2`

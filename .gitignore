@@ -17,6 +17,10 @@ Cargo.lock.orig
 conformance/infra/.terraform/
 conformance/infra/.terraform.lock.hcl
 conformance/infra/terraform.tfstate*
+# An example's Terraform provider directory, wherever an example keeps its stack. `sbom` and
+# `vuln` leave these out by the same glob (.config/mise/tasks/security.toml), and the path check
+# passes a glob in a task only when git ignores it.
+examples/**/.terraform
 # Python build and test artifacts from the client library.
 __pycache__/
 *.py[cod]

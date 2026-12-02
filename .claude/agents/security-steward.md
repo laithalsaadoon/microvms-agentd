@@ -111,9 +111,9 @@ Prove each change you make this way:
    children, and the credential cache. Confirm `mise exec -- betterleaks git .` is clean.
 5. Scanner sweep: `mise run security`, `mise run vex:check`, `mise run sbom`,
    `mise run vuln`, and `mise exec -- osv-scanner scan source -r .`. Report each exit status
-   and every finding that the week's commits don't already address. Before `vuln`, move
-   aside any ignored Terraform provider directory under `examples/`, because it produces
-   false findings.
+   and every finding that the week's commits don't already address. `sbom` and `vuln`
+   leave out every `.terraform` directory under `examples/`, so a Terraform provider that
+   `mise run check` downloaded there produces no findings and needs no moving aside.
 6. Alerts on the public repository, read-only: code-scanning alerts by tool, Dependabot
    alerts, and secret-scanning alerts (`gh api repos/{owner}/{repo}/code-scanning/alerts`
    and its siblings). Classify each open alert as real, a posture signal, or a false

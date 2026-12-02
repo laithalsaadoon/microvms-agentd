@@ -42,9 +42,15 @@ description = "CycloneDX + SPDX SBOMs into sbom/ (gitignored; CI publishes them 
 # Excludes are the difference between an SBOM of what ships and an inventory of
 # the workshop: .terraform/ holds a vendored Go provider binary (402 modules of
 # someone else's dependency tree), target/ and node_modules/ are build output.
+# An example's .terraform/ is the same thing: `background:check`, which `check`
+# runs, has `terraform init` download a provider into
+# examples/background-coding-agent/infra/.terraform, and with it in the SBOM
+# `vuln` failed after `check` on Go advisories against that provider binary,
+# which this repository neither builds nor ships. The glob covers any example
+# that gains Terraform.
 run = """
 mkdir -p sbom
-syft . --exclude './conformance/infra/.terraform/**' --exclude './target/**' --exclude './bindings/microvms-js/node_modules/**' \
+syft . --exclude './conformance/infra/.terraform/**' --exclude './examples/**/.terraform/**' --exclude './target/**' --exclude './bindings/microvms-js/node_modules/**' \
   --exclude './site/node_modules/**' --exclude './site/dist/**' \
   -o cyclonedx-json=sbom/microvms-agentd.cdx.json \
   -o spdx-json=sbom/microvms-agentd.spdx.json -q
@@ -66,10 +72,12 @@ depends = ["sbom"]
 # SBOM task excludes: CI scans a fresh checkout with no node_modules, while a local
 # tree carries a dependency's bundled example lockfiles (starlight-base-path ships
 # two bun.lock files naming an old astro), which reported twelve HIGH findings that
-# describe nothing this repository installs or ships.
+# describe nothing this repository installs or ships. It skips an example's
+# .terraform/ for the reason `sbom` excludes it: a downloaded provider binary's
+# advisories are its publisher's.
 run = [
   "grype sbom:sbom/microvms-agentd.cdx.json --fail-on high -q --vex .vex/microvms-agentd.openvex.json",
-  "TRIVY_VEX=.vex/microvms-agentd.openvex.json trivy fs --scanners vuln,misconfig,secret --skip-dirs conformance/infra/.terraform --skip-dirs target --skip-dirs site/node_modules --skip-dirs site/dist --skip-dirs bindings/microvms-js/node_modules --exit-code 1 --severity HIGH,CRITICAL --ignorefile .config/trivyignore.yaml -q .",
+  "TRIVY_VEX=.vex/microvms-agentd.openvex.json trivy fs --scanners vuln,misconfig,secret --skip-dirs conformance/infra/.terraform --skip-dirs 'examples/**/.terraform' --skip-dirs target --skip-dirs site/node_modules --skip-dirs site/dist --skip-dirs bindings/microvms-js/node_modules --exit-code 1 --severity HIGH,CRITICAL --ignorefile .config/trivyignore.yaml -q .",
   # No `--config`: osv-scanner applies a config file only to the lockfiles in its own directory
   # (measured 2026-09-05: with the site's ignores in the root file and no flag, they were
   # reported as unused while the finding they name failed the scan), so each lockfile's
