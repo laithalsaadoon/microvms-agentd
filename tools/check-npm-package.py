@@ -88,6 +88,20 @@ def pins(package: Path) -> dict[str, str]:
     return out
 
 
+def packed_filename(output: str) -> str:
+    """The tarball's file name in `npm pack --json`'s answer, which is an array of packages
+    through npm 11 and an object keyed by package name from npm 12."""
+    try:
+        packed = json.loads(output)
+        if isinstance(packed, dict):
+            (entry,) = packed.values()
+        else:
+            entry = packed[0]
+        return entry["filename"]
+    except (ValueError, LookupError, TypeError):
+        raise PackageError(f"npm pack printed no tarball:\n{output}") from None
+
+
 def pack(package: Path, dest: Path) -> Path:
     """The tarball `npm pack` writes for `package` into `dest`."""
     done = subprocess.run(
@@ -100,13 +114,9 @@ def pack(package: Path, dest: Path) -> Path:
     )
     if done.returncode != 0:
         raise PackageError(f"npm pack exited {done.returncode}:\n{done.stderr}")
-    try:
-        filename = json.loads(done.stdout)[0]["filename"]
-    except (ValueError, LookupError, TypeError):
-        raise PackageError(f"npm pack printed no tarball:\n{done.stdout}") from None
-    tarball = dest / filename
+    tarball = dest / packed_filename(done.stdout)
     if not tarball.is_file():
-        raise PackageError(f"npm pack named {filename}, and {dest} doesn't hold it")
+        raise PackageError(f"npm pack named {tarball.name}, and {dest} doesn't hold it")
     return tarball
 
 

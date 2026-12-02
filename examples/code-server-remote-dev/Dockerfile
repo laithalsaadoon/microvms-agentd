@@ -27,13 +27,24 @@ RUN dnf install -y git tar gzip which findutils procps-ng \
     && dnf clean all
 
 # code-server, from the release RPM (self-contained; dnf resolves its
-# dependencies). `microvm build` passes no --build-arg, so bump the default
-# here to change versions — the image name is keyed to this file's content
-# hash, so an edited version builds fresh under a new name.
+# dependencies). The RPM is pinned by version and by SHA-256: the build
+# downloads it, refuses a file whose digest differs, and only then installs
+# the local file, so a replaced release asset fails the build instead of
+# landing in the image. `microvm build` passes no --build-arg, so bump the
+# defaults here to change versions — the image name is keyed to this file's
+# content hash, so an edited version builds fresh under a new name. To bump:
+# set the version, download that release's arm64 RPM, and set the digest to
+# its `sha256sum`, which must equal the asset's `digest` in
+# `gh api repos/coder/code-server/releases/tags/v<version>`.
 ARG CODE_SERVER_VERSION=4.135.0
-RUN dnf install -y \
-    "https://github.com/coder/code-server/releases/download/v${CODE_SERVER_VERSION}/code-server-${CODE_SERVER_VERSION}-arm64.rpm" \
-    && dnf clean all
+ARG CODE_SERVER_SHA256=bc127957432997a459ac2bfebb37e985cbb13c111837da0466c5a371efae0952
+RUN curl -fsSL --retry 3 -o /tmp/code-server.rpm \
+      "https://github.com/coder/code-server/releases/download/v${CODE_SERVER_VERSION}/code-server-${CODE_SERVER_VERSION}-arm64.rpm" \
+    && echo "${CODE_SERVER_SHA256}  /tmp/code-server.rpm" > /tmp/code-server.rpm.sha256 \
+    && sha256sum -c /tmp/code-server.rpm.sha256 \
+    && dnf install -y /tmp/code-server.rpm \
+    && dnf clean all \
+    && rm -f /tmp/code-server.rpm /tmp/code-server.rpm.sha256
 
 # A non-root user for the IDE to run as, same pattern and same reasoning as
 # examples/coding-agents-on-bedrock: appended to /etc/passwd directly because

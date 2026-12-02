@@ -61,14 +61,22 @@ IMAGE_ARN=$(echo "$BUILT" | jqr "['imageIdentifier']")
 # ── 3. launch with no egress, and prove the data is already there ──────────
 # microvm.toml pins egress = false: the point of the recipe is that the
 # launched VM needs no outbound network to have the data.
+#
+# The agent token is the daemon's control credential, so it goes to the attached
+# command in a file only this user can read (--agent-token-file), never as an
+# argument: a command line is visible to every local user in the process list.
+# The CLI refuses a token file that group or others can read, which is what the
+# umask is for, and the trap removes the file on any exit.
+TOKFILE=$(umask 077 && mktemp)
+trap 'rm -f "$RENDERED" "$TOKFILE"' EXIT
 echo "launching (no egress)..." >&2
 LAUNCH=$(microvm run --json --keep --image "$IMAGE_ARN" \
   --config "$HERE/microvm.toml" --region "$REGION")
 EP=$(echo "$LAUNCH"  | jqr "['endpoint']")
-TOK=$(echo "$LAUNCH" | jqr "['agentToken']")
+echo "$LAUNCH"       | jqr "['agentToken']" > "$TOKFILE"
 ID=$(echo "$LAUNCH"  | jqr "['microvmId']")
-ATTACH=(--endpoint "$EP" --agent-token "$TOK" --microvm-id "$ID" --region "$REGION")
-trap 'rm -f "$RENDERED"; microvm terminate "$ID" --region "$REGION" >/dev/null || true' EXIT
+ATTACH=(--endpoint "$EP" --agent-token-file "$TOKFILE" --microvm-id "$ID" --region "$REGION")
+trap 'rm -f "$RENDERED" "$TOKFILE"; microvm terminate "$ID" --region "$REGION" >/dev/null || true' EXIT
 echo "microvm: $ID" >&2
 
 echo "--- prefetched at build, read at launch, zero S3 calls ---"

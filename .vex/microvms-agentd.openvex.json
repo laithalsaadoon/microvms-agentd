@@ -2,25 +2,9 @@
   "@context": "https://openvex.dev/ns/v0.2.0",
   "@id": "https://github.com/laithalsaadoon/microvms-agentd/blob/main/.vex/microvms-agentd.openvex.json",
   "author": "laithalsaadoon/microvms-agentd maintainers",
-  "timestamp": "2026-11-19T09:25:00Z",
-  "version": 11,
+  "timestamp": "2026-12-02T09:05:03Z",
+  "version": 13,
   "statements": [
-    {
-      "timestamp": "2026-10-27T08:18:42Z",
-      "vulnerability": {
-        "name": "GHSA-qwgh-2vcv-g2f7",
-        "description": "block-buffer: a panic caught inside a compression or block-generation callback leaves the cursor stored in the buffer's block out of bounds"
-      },
-      "products": [
-        {
-          "@id": "pkg:cargo/block-buffer@0.10.4"
-        }
-      ],
-      "status": "not_affected",
-      "justification": "vulnerable_code_not_present",
-      "impact_statement": "block-buffer 0.10.4 is in Cargo.lock and crates/agentd/fuzz/Cargo.lock only through digest 0.10.7, under blake2 0.10.6 and sha2 0.10.9 (snow) and sha1 0.10.7 (aws-config, axum, tungstenite); `cargo tree -i block-buffer@0.10.4 --target all` lists them. The 0.12.1 copy in Cargo.lock is the fixed release. The advisory's corruption needs the cursor to live inside the data block: 0.12.0's EagerBuffer keeps it in the block's last byte and its ReadBuffer in byte 0, so input copied in before a panicking callback overwrites it. 0.10.4 keeps the cursor in its own `pos: u8` field (src/lib.rs:61-62), which only `set_pos_unchecked` writes, after each callback returns (`digest_blocks`, `set_data`, `digest_pad`), and it has no ReadBuffer, so a caught panic leaves the previous, valid position. The advisory's EagerBuffer proof of concept, built in debug mode against both releases on 2026-10-27, read cursor 2 after the caught panic on 0.10.4 and failed the cursor invariant on 0.12.0. Re-check if either lockfile gains block-buffer 0.11.x or 0.12.0, if a 0.10.x release moves the cursor into the block, or if the advisory names a 0.10 code path.",
-      "status_notes": "Since 2026-10-30 GitHub and osv.dev list GHSA-qwgh-2vcv-g2f7's affected range as >= 0.11.0, < 0.12.1, so no scanner matches block-buffer 0.10.4 and the root and crates/agentd/fuzz osv-scanner.toml files no longer ignore it. The statement stays as the record of the 2026-10-27 analysis, which still holds for 0.10.4."
-    },
     {
       "timestamp": "2026-11-03T09:12:14Z",
       "vulnerability": {
@@ -38,6 +22,24 @@
       "status": "not_affected",
       "justification": "vulnerable_code_not_in_execute_path",
       "impact_statement": "minimatch 10.2.6 is in site/pnpm-lock.yaml only, required as ^10.2.5 by typedoc 0.28.20 (also reached through typedoc-plugin-markdown 4.13.1), the docs site's devDependency that renders the TypeScript SDK reference from site/scripts/reference/sdk/typescript.mjs; `pnpm why minimatch` in site/ lists that one path, and nothing in site/ ships in a crate, wheel or npm package. The advisory's growth happens in firstPhasePreProcess and secondPhasePreProcess, which minimatch calls only when a caller sets optimizationLevel to 2 or more (dist/esm/index.js:332-341; the default is 1). typedoc builds every Minimatch with `{ dot: true }` or no options (dist/node-utils.js:62, :83 and :318), and `grep -rl optimizationLevel` over the dist directories of typedoc 0.28.20 and typedoc-plugin-markdown 4.13.1 finds no file, so that branch never runs. No semver-compatible fix exists: the fix is minimatch 11.0.1, which removes matchOne(), and typedoc's glob() calls it (dist/node-utils.js:328). Re-check when typedoc or typedoc-plugin-markdown is bumped or another package in the site lockfile starts to depend on minimatch, and drop this statement once typedoc requires minimatch 11."
+    },
+    {
+      "timestamp": "2026-12-02T09:05:03Z",
+      "vulnerability": {
+        "name": "GHSA-c859-jr93-m5j4",
+        "description": "minimatch: `minimatch.escape()` leaves a leading `!` or `#` and some backslash and brace sequences unescaped, so its output can match more or less than the literal input",
+        "aliases": [
+          "CVE-2026-140006"
+        ]
+      },
+      "products": [
+        {
+          "@id": "pkg:npm/minimatch@10.2.6"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "minimatch 10.2.6 is in site/pnpm-lock.yaml only, required as ^10.2.5 by typedoc 0.28.20 (also reached through typedoc-plugin-markdown 4.13.1), the docs site's devDependency that renders the TypeScript SDK reference; nothing in site/ ships in a crate, wheel or npm package. The advisory is about the `escape()` function. typedoc imports only the `Minimatch` class (dist/node-utils.js:51 and :57), and `grep -rlE '\\bescape\\(' --include='*.js'` over typedoc 0.28.20's dist directory finds no file, so `escape()` is never called. No semver-compatible fix exists: the fix is minimatch 11.0.8, and minimatch 11 removes matchOne(), which typedoc's glob() calls. Re-check when typedoc or typedoc-plugin-markdown is bumped or another package in the site lockfile starts to depend on minimatch, and drop this statement once typedoc requires minimatch 11."
     },
     {
       "timestamp": "2026-11-17T09:15:04Z",

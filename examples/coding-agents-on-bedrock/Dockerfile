@@ -22,7 +22,15 @@ RUN chmod 0755 /agentd
 # expects of a working shell.
 RUN dnf install -y nodejs22 npm python3 git tar gzip which findutils procps-ng \
     && dnf clean all
-RUN npm install -g @anthropic-ai/claude-code @openai/codex \
+
+# Both CLIs at exact versions, the ones examples/strands-box-codex-sdk pins
+# (Claude Code in sdlc/Dockerfile, Codex in guest/uv.lock), so a rebuild
+# installs what the last build did, not whatever is newest that day.
+# `microvm build` passes no --build-arg, so bump the defaults here: take
+# `npm view <package> version`, and move the Box example's pins with them.
+ARG CLAUDE_CODE_VERSION=2.1.330
+ARG CODEX_VERSION=0.171.0
+RUN npm install -g "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}" "@openai/codex@${CODEX_VERSION}" \
     && npm cache clean --force
 
 # A non-root user for the agents to run as. Appended to /etc/passwd and

@@ -23,12 +23,16 @@ VM. Subsequent runs reuse the image and go straight to launch.
 
 `Dockerfile` starts from the platform's `al2023-1` base pair, carries the
 agentd daemon exactly as the client's default Dockerfile does, then adds
-Node 22, python3, and the Claude Code and Codex CLIs:
+Node 22, python3, and the Claude Code and Codex CLIs, each at an exact version:
 
 ```dockerfile
 RUN dnf install -y nodejs22 npm python3 git tar gzip which findutils procps-ng
-RUN npm install -g @anthropic-ai/claude-code @openai/codex
+ARG CLAUDE_CODE_VERSION=2.1.330
+ARG CODEX_VERSION=0.171.0
+RUN npm install -g "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}" "@openai/codex@${CODEX_VERSION}"
 ```
+
+Change the two defaults in the Dockerfile to move to newer releases.
 
 The `FROM` and `WORKDIR` constraints are required. The `FROM` must be the registry ref paired
 with the managed base (`microvms-core` refuses a Dockerfile whose `FROM`

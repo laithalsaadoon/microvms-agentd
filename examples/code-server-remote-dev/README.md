@@ -26,8 +26,8 @@ keeps running until you call `terminate` or its launch policy ends it.
 
 ## Image and launch settings
 
-[Dockerfile](Dockerfile) installs a pinned code-server RPM and the guest
-runtime tools. It uses the managed base image, installs agentd, and creates a
+[Dockerfile](Dockerfile) installs a code-server RPM pinned by version and SHA-256, and
+the guest runtime tools. It uses the managed base image, installs agentd, and creates a
 workspace for uid 1000. A changed Dockerfile changes the reusable image name.
 
 [microvm.toml](microvm.toml) configures a 2048 MiB memory baseline, outbound

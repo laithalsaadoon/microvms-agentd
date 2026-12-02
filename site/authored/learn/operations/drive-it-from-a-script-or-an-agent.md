@@ -113,10 +113,12 @@ The shipped scripts read envelope fields with a python3 one-liner, which every m
 ```bash
 jqr() { python3 -c "import json,sys; print(json.load(sys.stdin)['data']$1)"; }
 LAUNCH=$(microvm run --json --keep --image "$IMAGE_ARN")
-EP=$(echo "$LAUNCH"  | jqr "['endpoint']")
-TOK=$(echo "$LAUNCH" | jqr "['agentToken']")
-ID=$(echo "$LAUNCH"  | jqr "['microvmId']")
+EP=$(echo "$LAUNCH" | jqr "['endpoint']")
+ID=$(echo "$LAUNCH" | jqr "['microvmId']")
+echo "$LAUNCH"      | jqr "['agentToken']" > "$TOKEN_FILE"
 ```
+
+`TOKEN_FILE` is a temporary file the scripts create under `umask 077`, so only your user can read it. The agent token goes straight into it, and later commands take it with `--agent-token-file "$TOKEN_FILE"`. A token passed as an argument is visible to every local user in the process list. The scripts remove the file in their exit trap.
 
 :::agent
 
