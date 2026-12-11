@@ -60,7 +60,7 @@ jobs:
 
       # `cache: pnpm` needs pnpm already on PATH to resolve the store directory, which is why this
       # step follows the one above rather than leading.
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           # The HIGHEST floor in play, not Astro's. `astro@7` declares node >=22.12.0 and pnpm 11.21
           # declares >=22.13, and both were satisfied by a 22.13 pin until cspell 10.2 arrived: it
@@ -79,7 +79,7 @@ jobs:
       # No cache: the script's whole environment is one pure-Python wheel. uv also runs
       # `tools/ratchet-history.py` for the Architecture drift page, which reads the history of
       # `verify/ratchet/drift.json` out of the full clone above and has no dependencies at all.
-      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           enable-cache: false
 

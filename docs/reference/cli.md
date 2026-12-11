@@ -44,7 +44,7 @@ Flags:
 - `--deny-egress`: Set proxy environment variables that discourage outbound HTTP requests. `crates/microvms-cli/src/cli.rs:929`.
 - `--shell`: Launch shell-capable, so `microvm shell` can attach later. `crates/microvms-cli/src/cli.rs:938`.
 - `--launch-env`: Set one launch-environment variable for every exec in the VM, as KEY=VALUE. Repeatable. `crates/microvms-cli/src/cli.rs:959`.
-- `--user`: User to run --exec's command as: a name or a numeric uid. Omitted runs as the daemon's own user. `crates/microvms-cli/src/cli.rs:970`.
+- `--user`: User to run --exec's command as: a name or a numeric uid. Omitted runs as the image's `AGENTD_DEFAULT_USER`, or as the daemon's own user when the image sets none. `crates/microvms-cli/src/cli.rs:970`.
 - `--group`: Group to run --exec's command as: a name or a numeric gid. Omitted keeps the daemon's own group, or a named user's primary group. `crates/microvms-cli/src/cli.rs:977`.
 - `--keep`: Leave the VM and image running. You are then paying for them. `crates/microvms-cli/src/cli.rs:981`.
 - `--no-wait`: Return once the launch is accepted, with the VM still PENDING. `microvm wait` finishes the launch later. `crates/microvms-cli/src/cli.rs:991`.
@@ -239,7 +239,7 @@ Flags:
 - `--client-grace`: With --complete, the seconds past --timeout-sec before the kill, and then for its result. `crates/microvms-cli/src/cli.rs:1312`.
 - `--cwd`: Working directory. `crates/microvms-cli/src/cli.rs:1319`.
 - `--env`: Set one environment variable for the command, as KEY=VALUE. Repeatable. `crates/microvms-cli/src/cli.rs:1336`.
-- `--user`: User to run the command as: a name or a numeric uid. Omitted runs as the daemon's own user. `crates/microvms-cli/src/cli.rs:1348`.
+- `--user`: User to run the command as: a name or a numeric uid. Omitted runs as the image's `AGENTD_DEFAULT_USER`, or as the daemon's own user when the image sets none. `crates/microvms-cli/src/cli.rs:1348`.
 - `--group`: Group to run the command as: a name (resolved against the guest's `/etc/group`) or a numeric gid. Omitted keeps the daemon's own group, or a named user's primary group. `crates/microvms-cli/src/cli.rs:1353`.
 - `--shell`: Run the command under this shell instead of `/bin/sh`, for example `bash` (AGENTD-14). `crates/microvms-cli/src/cli.rs:1363`.
 - `--inherit-image-env`: Start the command's environment from the image's `ENV` rather than from nothing (AGENTD-11). `crates/microvms-cli/src/cli.rs:1374`.

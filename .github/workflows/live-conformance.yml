@@ -165,7 +165,7 @@ jobs:
       # Every `uses:` here is on a Node 24 major, for the reason `ci.yml`'s header
       # paragraph gives — including `configure-aws-credentials@v6`, whose rolling
       # v6 tag landed on node24 (checked against the tag's action.yml, 2026-08-09).
-      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           # See `ci.yml`'s `security` job: `conformance/run_rs.py` and
           # `tools/check-live-rates.py` are PEP 723 scripts carrying their own
@@ -177,7 +177,7 @@ jobs:
       # (maturin through uvx, napi through npx) and drives their handles on the suite's VM.
       # 22 for the reason `mise.toml` pins it: the floor of microvms-js's `engines`. The same
       # setup-node commit `release.yml` and `addons.yml` pin.
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: '22'
       - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4
@@ -187,7 +187,7 @@ jobs:
       # Setup uses the observed two-hour role maximum. The suite uses refreshable
       # web identity below; cleanup obtains another session after the suite.
       - name: assume AWS role
-        uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6
         with:
           role-to-assume: ${{ secrets.LIVE_CONFORMANCE_ROLE_ARN }}
           aws-region: ${{ inputs.region }}
@@ -278,7 +278,7 @@ jobs:
       - name: refresh AWS role for cleanup
         if: always()
         timeout-minutes: 3
-        uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6
         with:
           role-to-assume: ${{ secrets.LIVE_CONFORMANCE_ROLE_ARN }}
           aws-region: ${{ inputs.region }}
@@ -392,7 +392,7 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           enable-cache: false
       - name: recover only the reviewed resource identities
