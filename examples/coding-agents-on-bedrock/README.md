@@ -10,7 +10,10 @@ model access through Bedrock and no vendor API key anywhere. `run.sh` is the
 whole thing; this file explains each decision it encodes.
 
 ```bash
-# from the repo root, with the Getting-started prerequisites in place:
+# From the repo root, after the repo README's Install and Configure AWS steps.
+# The script expects `microvm` and `uv` on PATH and a locally built ARM64 daemon at
+# target/aarch64-unknown-linux-musl/release/agentd, or its path in AGENTD.
+mise run build
 examples/coding-agents-on-bedrock/run.sh
 ```
 
@@ -65,8 +68,8 @@ what is consumed. A steadier or heavier workload should keep the 2048
 default, with an 8 GiB ceiling; measure the actual workload before choosing
 a smaller baseline. `--keep` leaves the VM running and reports
 the values every attached command needs (endpoint, agent token,
-MicroVM id). The script resolves the image ARN from the listing. The service expects an
-ARN; the CLI and shared `Sandbox.run` API can resolve a name for callers.
+MicroVM id). The script takes the image ARN from `imageIdentifier` in the `build --reuse`
+envelope. The service expects an ARN; the CLI and shared `Sandbox.run` API can resolve a name for callers.
 
 ## Credentials, without a vendor key
 
@@ -140,8 +143,8 @@ with its filesystem and processes intact.
 The VM terminates on script exit (a trap, so failures tear down too). The
 image persists deliberately: its snapshot has a one-week minimum retention,
 so keeping and reusing it is cheaper than rebuilding. The image name is
-keyed to the Dockerfile's content hash: an unchanged Dockerfile reuses its
-image, a changed one builds fresh under a new name. Recreating an image
+keyed to a hash of the build inputs, which include the daemon binary and the Dockerfile.
+Unchanged inputs reuse their image, and changed ones build fresh under a new name. Recreating an image
 under a previously used name can serve a stale snapshot, which is why the
 script never reuses a fixed name across Dockerfile edits. Delete old images
 with `aws lambda-microvms delete-microvm-image` when you are done.

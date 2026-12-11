@@ -69,7 +69,7 @@ lands, every control route answers 503. See [Trust](/internals/trust/).
 The IAM roles an image build needs, beside an S3 bucket for the code artifact.
 The repository's Terraform stack creates the bucket and both roles; the CLI reads them from
 `MICROVM_BUCKET`, `MICROVM_BUILD_ROLE_ARN`, and `MICROVM_EXECUTION_ROLE_ARN`, and `microvm doctor`
-names whichever is missing. See [Install](/learn/tutorial/install/).
+names whichever is missing. See [Configure AWS and run your first sandbox](/learn/tutorial/first-run/).
 
 ### Byte cursor
 

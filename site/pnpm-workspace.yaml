@@ -14,3 +14,12 @@ minimumReleaseAgeExclude:
 # advisory. Drop it when @expressive-code/core asks for postcss-nested 7 or later itself.
 overrides:
   '@expressive-code/core>postcss-nested': 7.0.2
+  # svgo 4.1.0, which astro loads, and its css-select 6.0.0 both ask for css-what ^7.0.0, which can't
+  # reach the fix for GHSA-2xp8-p559-r942, GHSA-4x64-245j-54h4 and GHSA-9j36-46c5-8qff (8.1.0).
+  # css-what 8 dropped its CommonJS build and raised its Node floor to 20.19. The exports these
+  # dependents use (parse, isTraversal, SelectorType, AttributeAction) are unchanged, and astro
+  # imports svgo, and svgo imports css-select, as ES modules. So this pins css-what under each
+  # dependent to 8.1.0 rather than accepting the advisories. Drop a line when its dependent asks
+  # for css-what 8.1.0 or later itself.
+  'css-select>css-what': 8.1.0
+  'svgo>css-what': 8.1.0

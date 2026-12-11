@@ -71,7 +71,7 @@ The `[env]` table merges per key, so a project pinning `RUST_LOG` is not discard
 
 Unknown keys are refused by name. A typo silently ignored is a config you believe is applied and is not; `memroy = 4096` launching a 2 GB VM is the failure this closes. A value outside the matching flag's domain is refused with the flag's own vocabulary, so `memory = 1500` cannot load for the same reason `--memory 1500` cannot parse. Every domain violation is reported at once rather than first-wins, because the file arrives as a unit.
 
-A refused file is `ERR_CONFIG` (exit 15), its own row rather than `ERR_INVALID_ARG`, because the remedies differ: an invalid argument is fixed by editing the command line, and a broken config file is fixed by editing, or `--no-config` bypassing, a file the invocation may never have named. The refusal is local, before any billable call.
+A file the loader refuses is `ERR_CONFIG` (exit 15), its own row rather than `ERR_INVALID_ARG`, because the remedies differ: an invalid argument is fixed by editing the command line, and a broken config file is fixed by editing, or `--no-config` bypassing, a file the invocation may never have named. The refusal is local, before any billable call.
 
 ## 5. Validate it with doctor
 
@@ -79,9 +79,9 @@ A refused file is `ERR_CONFIG` (exit 15), its own row rather than `ERR_INVALID_A
 microvm doctor --config microvm.toml
 ```
 
-`doctor` validates the file through the same loader `run` uses, and the config check is its first line: fatal on a broken file, an advisory pass on an absent one. The two commands cannot disagree about a file, because there is one loader.
+`doctor` validates the file through the same loader `run` uses, and the config check is its first line: fatal on a broken file, an advisory pass on an absent one. The two commands cannot disagree about whether a file loads, because there is one loader. `doctor` stops there. `run` then merges the file with its flags and refuses `egress = true` beside `deny-egress = true` or `egress-network-connectors` as `ERR_INVALID_ARG` (exit 2), still before any billable call. `microvm egress-posture --config microvm.toml` runs that merge without launching.
 
 ## 6. The shipped examples
 
-Each example directory carries a `microvm.toml` that parses through the real loader, and a test pins that the coding-agents file still does. [coding-agents-on-bedrock](https://github.com/laithalsaadoon/microvms-agentd/blob/main/examples/coding-agents-on-bedrock/microvm.toml) pins `memory = 1024` with the sizing rule in its comments; [code-server-remote-dev](https://github.com/laithalsaadoon/microvms-agentd/blob/main/examples/code-server-remote-dev/microvm.toml) sets `egress`, `shell`, `auto-resume`, `max-idle-sec`, and an `[env]` table; [s3-prefetch-at-build](https://github.com/laithalsaadoon/microvms-agentd/blob/main/examples/s3-prefetch-at-build/microvm.toml) uses `egress = false` while reading prefetched data. That value does not enforce
+`examples/coding-agents-on-bedrock`, `examples/code-server-remote-dev`, and `examples/s3-prefetch-at-build` each carry a `microvm.toml` that parses through the real loader, and a test pins that the coding-agents file still does. [coding-agents-on-bedrock](https://github.com/laithalsaadoon/microvms-agentd/blob/main/examples/coding-agents-on-bedrock/microvm.toml) pins `memory = 1024` with the sizing rule in its comments; [code-server-remote-dev](https://github.com/laithalsaadoon/microvms-agentd/blob/main/examples/code-server-remote-dev/microvm.toml) sets `egress`, `shell`, `auto-resume`, `max-idle-sec`, and an `[env]` table; [s3-prefetch-at-build](https://github.com/laithalsaadoon/microvms-agentd/blob/main/examples/s3-prefetch-at-build/microvm.toml) uses `egress = false` while reading prefetched data. That value does not enforce
 internet isolation. [Run a project through a VM](/learn/tutorial/run-a-project/) is where `artifacts` selects the output files, and [`run`](/reference/commands/run/) lists every flag the file persists.

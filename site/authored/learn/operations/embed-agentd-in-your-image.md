@@ -22,7 +22,8 @@ microvm build --dockerfile Dockerfile --name my-task-image
 The generated file is the same one the default build uses. Add the tools your
 work needs and keep its daemon lines. Use the managed base image, an explicit
 `WORKDIR`, `ENTRYPOINT []`, and `CMD ["/agentd"]`. The client checks the base
-and working directory before it calls AWS. Keep task commands out of image
+before it calls AWS, and the working directory too when you pass
+`--inherit-workdir`. Keep task commands out of image
 startup: they must wait for per-VM setup.
 
 Do not put secrets in the image. A shared image supplies the same files and
