@@ -85,7 +85,7 @@ The agent layer's commands follow the same rules: `agent-up --json` is one `micr
 
 ```json
 {"event":"output","stream":"stdout","offset":0,"bytes":12,"text":"hello world\n","lossy":false}
-{"event":"exit","exitCode":0,"signal":null,"truncated":false,"writersMayBeAlive":false,"offset":12}
+{"event":"exit","exitCode":0,"signal":null,"timedOut":false,"truncated":false,"writersMayBeAlive":false,"offset":12}
 {"status":"ok","apiVersion":"1","type":"microvm.exec.stream","data":{"execId":"x-1","events":2,"bytes":12,"nextOffset":12,"gaps":0,"exitCode":0,"truncated":false}}
 ```
 

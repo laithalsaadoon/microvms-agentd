@@ -192,8 +192,8 @@ Defined at: `crates/microvms-domain/src/region.rs:56-281`.
 | --- | --- | --- | --- |
 | CLI region flag parser and deprecation warning | direct import | yes | `crates/microvms-cli/src/cli.rs:540-592`, `crates/microvms-cli/src/main.rs:97-153` |
 | CLI region resolution | direct import | likely | `crates/microvms-cli/src/seam.rs:231-243` |
-| Python named factories, parser, and lists | direct import | yes | `bindings/microvms-py/src/region.rs:40-190` |
-| Node named factories, parser, and lists | direct import | yes | `bindings/microvms-js/src/region.rs:40-160` |
+| Python named factories, parser, and lists | direct import | yes | `bindings/microvms-py/src/region.rs:42-187` |
+| Node named factories, parser, and lists | direct import | yes | `bindings/microvms-js/src/region.rs:42-160` |
 | Signed transport configuration | direct import | likely | `crates/microvms-edges/src/control/transport.rs:48-81` |
 | Null-message denial diagnosis | direct import | yes | `crates/microvms-app/src/control/transport.rs:622-645` |
 | Control-plane identity | direct import | no | `crates/microvms-app/src/control/mod.rs:154`, `crates/microvms-app/src/control/mod.rs:268-270` |
@@ -201,7 +201,7 @@ Defined at: `crates/microvms-domain/src/region.rs:56-281`.
 | Preflight and registered-name resolution | direct import | likely | `crates/microvms-app/src/preflight.rs:42-49`, `crates/microvms-app/src/names.rs:55-63` |
 | Agent recipe region | direct import | likely | `crates/microvms-app/src/agents/mod.rs:49` |
 | Pinned rate-table region | indirect | likely | `crates/microvms-domain/src/cost.rs:1007-1011` |
-| Region parsing and round-trip tests | test | yes | `crates/microvms-domain/src/region.rs:284-408` |
+| Region parsing and round-trip tests | test | yes | `crates/microvms-domain/src/region.rs:284-411` |
 | Binding region tests | test | yes | `bindings/microvms-py/tests/test_region.py`, `bindings/microvms-js/__test__/session.mjs:284-420` |
 
 ### Blast-radius notes

@@ -41,14 +41,14 @@ The review boundaries below describe what to examine, not exclusive ownership.
 | `docs/` | 18% | Behavioral explanations and published references; review alongside the contract they describe. | `site/scripts/sync-docs.mjs:21-30` |
 | `verify/guards/` | 9% | Seeded faults and their expected verdicts; review a guard and its fault together. | `tools/check-guards-fire.py:7-27` |
 | `crates/microvms-cli/` | 7% | Command parsing, output and exit behavior; keep shared behavior below the adapter. | `crates/microvms-cli/src/main.rs:2-16` |
-| `conformance/` | 5% | Live evidence and offline twins; distinguish suite self-tests from AWS verification. | `conformance/AGENTS.md:3-17` |
+| `conformance/` | 5% | Live evidence and offline twins; distinguish suite self-tests from AWS verification. | `conformance/AGENTS.md:3-18` |
 | `bindings/microvms-py/` | 5% | Python conversions and runtime integration; coordinate exposed behavior with core and parity cases. | `bindings/microvms-py/src/lib.rs:2-20` |
 | `tools/` | 5% | Executable repository rules; assess both the rule and its failure evidence. | `tools/check-guards-fire.py:7-27` |
 | `bindings/microvms-js/` | 4% | JavaScript conversions and runtime integration; preserve the shared service rules. | `bindings/microvms-js/src/lib.rs:2-15` |
 | `verify/parity/` | 3% | Capability mappings and shared expected answers across language surfaces. | `verify/parity/cases/README.md:3-18` |
 | `crates/microvms-app/` | 3% | Use cases and port contracts; review behavior independently of production I/O. | `crates/microvms-app/src/lib.rs:2-12` |
 | `site/authored/` | 3% | Reader-oriented pages and navigation content; review the published route and audience. | `site/scripts/sync-docs.mjs:21-33` |
-| `examples/` | 2% | Runnable workflows; keep instructions consistent with their scripts and supported API. | `examples/s3-prefetch-at-build/README.md:20-24` |
+| `examples/` | 2% | Runnable workflows; keep instructions consistent with their scripts and supported API. | `examples/s3-prefetch-at-build/README.md:15-21` |
 | `crates/microvms-core/` | 2% | Composition and public re-exports; review compatibility when a lower layer changes. | `crates/microvms-core/src/lib.rs:60-79` |
 | `crates/microvms-edges/` | 2% | Production implementations of app ports; review effects and adapters with the port contract. | `crates/microvms-edges/src/lib.rs:2-22` |
 | `crates/agentd/` | 2% | Guest behavior and the shared wire contract; coordinate protocol changes with clients. | `crates/agentd/Cargo.toml:15-20` |
@@ -105,7 +105,7 @@ implementation boundary and evidence. Apply these mitigations during review:
   `crates/model-conformance/src/lib.rs:2-14`, `.config/mise/tasks/trace.toml:18-43`
 - **Platform-dependent changes:** retain live evidence separately from offline evidence;
   the conformance self-test exercises the suite's helpers, not the AWS service.
-  `conformance/AGENTS.md:3-17`, `conformance/AGENTS.md:29-32`
+  `conformance/AGENTS.md:3-18`, `conformance/AGENTS.md:30-33`
 - **Guard changes:** keep a reproducible failing case with the guard and report the seeded
   fault's verdict, so future maintenance can test the same assumption.
   `tools/check-guards-fire.py:7-27`, `.config/mise/tasks/guards.toml:49-56`

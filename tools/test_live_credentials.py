@@ -494,6 +494,7 @@ else: raise RuntimeError('no rotation')
 
     def test_token_keeps_rotating_during_graceful_cleanup(self):
         report = self.directory / "cleanup"
+        ready = self.directory / "ready"
         code = """
 import os,pathlib,signal,time
 p=pathlib.Path(os.environ['AWS_WEB_IDENTITY_TOKEN_FILE'])
@@ -507,18 +508,42 @@ def cleanup(signum,frame):
         time.sleep(.01)
     raise SystemExit(2)
 signal.signal(signal.SIGINT,cleanup)
+pathlib.Path(os.environ['READY']).touch()
 while True: time.sleep(.01)
 """
+        stop_group = wrapper.stop_group
+        handler_installed = []
+
+        def stop_once_handler_installed(child, refresh=None):
+            # The run deadline can pass before a slow interpreter start reaches
+            # signal.signal. An interrupt sent then ends the child on the default
+            # handler, and no cleanup is left to observe a refresh. Hold the
+            # wrapper's own stop until the child reports its handler.
+            deadline = time.monotonic() + 30
+            while (
+                not ready.exists()
+                and child.poll() is None
+                and time.monotonic() < deadline
+            ):
+                time.sleep(0.01)
+            handler_installed.append(ready.exists())
+            return stop_group(child, refresh)
+
         with (
             patch.dict(wrapper.OIDC, oidc_token=lambda env: jwt(nonce=time.time_ns())),
             patch.object(wrapper, "REFRESH_SECONDS", 0.05),
             patch.object(wrapper, "RUN_SECONDS", 0.15),
             patch.object(wrapper, "STOP_SECONDS", 2),
+            patch.object(wrapper, "stop_group", stop_once_handler_installed),
             self.assertRaises(wrapper.Refused),
         ):
             wrapper.run(
-                [sys.executable, "-c", code], self.environ | {"VERDICT": str(report)}
+                [sys.executable, "-c", code],
+                self.environ | {"VERDICT": str(report), "READY": str(ready)},
             )
+        self.assertEqual(
+            handler_installed, [True], "child never installed its interrupt handler"
+        )
         self.assertTrue(report.exists(), "cleanup did not observe a refreshed token")
         self.assertEqual(report.read_text(), "refreshed during cleanup")
 

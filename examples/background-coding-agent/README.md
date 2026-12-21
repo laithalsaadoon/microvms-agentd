@@ -95,7 +95,8 @@ microvm build --reuse --name coding-agents \
   --dockerfile examples/coding-agents-on-bedrock/Dockerfile --json
 ```
 
-Deploy with the returned image ARN and version:
+Deploy with the returned image ARN (`imageIdentifier`) and a version of that
+image, which `microvm image-versions <ARN>` lists:
 
 ```bash
 cd examples/background-coding-agent

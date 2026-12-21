@@ -74,24 +74,37 @@ and CloudTrail event recorded in [issue #673](https://github.com/laithalsaadoon/
 
 A null message alone does not distinguish this IAM denial from a region
 without MicroVMs. Measured 2026-10-24 at about 01:05Z, API version
-`2025-09-09`, with `aws lambda-microvms list-microvms --max-results 1` in each
-region the test account has enabled: `ListMicrovms` answered in `us-east-1`,
-`us-east-2`, `us-west-2`, `ca-central-1`, `sa-east-1`, `eu-west-1`,
-`eu-west-2`, `eu-west-3`, `eu-central-1`, `eu-north-1`, `ap-south-1`,
-`ap-southeast-1`, `ap-southeast-2`, `ap-northeast-1`, and `ap-northeast-2`.
+`2025-09-09`, with `aws lambda-microvms list-microvms --max-results 1`:
 `us-west-1` and `ap-northeast-3` returned the null-message
-`AccessDeniedException`. AWS hasn't launched MicroVMs in `ca-central-1`,
-`sa-east-1`, `eu-west-2`, `eu-west-3`, or `ap-northeast-2`, even though they
-answered: no AWS launch post names them, the Pricing API prices nothing there,
-and AWS's regional availability data lists the service as planned there, as it
-does for `us-west-1` and `ap-northeast-3`. The Pricing API and AWS's launch
-posts list the same regions: `us-east-1`, `us-east-2`, `us-west-2`,
-`eu-west-1`, `ap-northeast-1`, `ap-south-1`, `ap-southeast-1`,
-`ap-southeast-2`, `eu-central-1`, `eu-north-1`, `ap-east-1`, `ap-southeast-5`,
-`ap-southeast-7`, and `eu-south-2`. A listing that answers doesn't prove that
-a region runs MicroVMs. Evidence: the listing responses, Pricing API query,
-launch posts, and availability data summarized in
+`AccessDeniedException`, and `ca-central-1`, `sa-east-1`, `eu-west-2`,
+`eu-west-3`, and `ap-northeast-2` answered. No AWS launch post named any of
+those regions before 2026-11-20. A listing that answers doesn't prove that a
+region runs MicroVMs. Evidence: the listing responses summarized in
 [issue #743](https://github.com/laithalsaadoon/microvms-agentd/issues/743).
+
+Measured 2026-12-14 from 09:07Z to 09:08Z, API version `2025-09-09`,
+`aws-cli/2.40.3`, with `aws lambda-microvms list-microvms --max-results 1` and
+`aws lambda-microvms list-managed-microvm-images --max-results 1` in each
+region the test account has enabled: both calls answered in `us-east-1`,
+`us-east-2`, `us-west-1`, `us-west-2`, `ca-central-1`, `sa-east-1`,
+`eu-west-1`, `eu-west-2`, `eu-west-3`, `eu-central-1`, `eu-north-1`,
+`ap-south-1`, `ap-southeast-1`, `ap-southeast-2`, `ap-northeast-1`,
+`ap-northeast-2`, and `ap-northeast-3`. AWS's launch posts of
+[2026-06-22](https://aws.amazon.com/about-aws/whats-new/2026/06/aws-lambda-microvms/),
+[2026-08-19](https://aws.amazon.com/about-aws/whats-new/2026/08/lambda-microvms-5-additional-regions/),
+[2026-10-22](https://aws.amazon.com/about-aws/whats-new/2026/10/lambda-microvms-4-additional-regions/),
+and [2026-11-20](https://aws.amazon.com/about-aws/whats-new/2026/11/aws-lambda-microvms-7-regions/)
+name those regions and `ap-east-1`, `ap-southeast-5`, `ap-southeast-7`, and
+`eu-south-2`, which the test account has not enabled. The Pricing API, read
+the same day at its us-east-1 endpoint with API version `2017-10-15`, returned
+USD MicroVM rates for the regions the launch posts name and for no other
+region. It also returned CNY rates for `cn-north-1` and `cn-northwest-1`,
+which no launch post names. AWS's regional availability data, read the same
+day, marks `RunMicrovm` available in each region the launch posts name and in
+regions no launch post names, such as `af-south-1` and `mx-central-1`. Every
+region the test account has enabled is in a launch post, so the null-message
+response from a region without MicroVMs has no measurement newer than
+2026-10-24.
 
 In a known supported region, check the policy, including implied actions for
 tags. Retrieve recent events in that region with:
@@ -107,9 +120,13 @@ action. [CloudTrail event lookup](https://docs.aws.amazon.com/awscloudtrail/late
 returns the event record as JSON text. The shared Lambda endpoint resolver
 can list ordinary Lambda regions that do not support MicroVMs. SDK endpoint
 availability is not a MicroVM service availability check. Since 1.3.0 the
-package takes any well-formed region name. When a call in a region outside the
-14 measured ones gets the null-message denial, its error says to verify that
-AWS runs MicroVMs there as well as the IAM policy.
+package takes any well-formed region name. When a call in a region outside its
+`MEASURED_REGIONS` list gets the null-message denial, its error says to verify
+that AWS runs MicroVMs there as well as the IAM policy. `microvm constants`
+prints that list, which is the regions the Pricing API priced on 2026-10-24.
+It lacks the regions of the 2026-11-20 launch post: `ap-northeast-2`,
+`ap-northeast-3`, `ca-central-1`, `eu-west-2`, `eu-west-3`, `sa-east-1`, and
+`us-west-1`.
 
 ## Network connectors are ARNs
 
@@ -300,8 +317,8 @@ requested baseline. Swap was absent.
 
 ## What actually costs money
 
-Queried 2026-08-07 and again 2026-10-24 from AWS Pricing in us-east-1, API
-version `2017-10-15`, `ServiceCode="AWSLambda"`. Both queries returned the same us-east-1 USD rates,
+Queried 2026-08-07, 2026-10-24, and 2026-12-14 from AWS Pricing in us-east-1, API
+version `2017-10-15`, `ServiceCode="AWSLambda"`. Each query returned the same us-east-1 USD rates,
 which support estimates:
 
 | Usage | Rate |
@@ -314,16 +331,19 @@ which support estimates:
 
 The API also returned non-ARM compute rates. Estimates use the ARM rates because this client
 builds ARM64 images only, although the service model has also listed `X86_64` since
-2026-11-05 (botocore 1.43.125, #758).
-On 2026-10-24 it returned MicroVM rates for each region that
+2026-11-05 (botocore 1.43.125, #758). On 2026-12-17 (us-east-1, API `2025-09-09`) the
+managed-image listing showed `X86_64` beside `ARM_64` on `al2023-1` versions `"3"` and
+`"4"`, and `ARM_64` alone on the earlier ones.
+On 2026-12-14 (publication `2026-12-10T23:59:12Z`, effective 2026-12-01) the Pricing API
+returned USD MicroVM rates for each region that
 [the null-message section](#a-null-message-accessdeniedexception-can-mean-region-availability-or-iam)
-names as priced. `us-east-2` and `us-west-2` match `us-east-1` on every line.
+names in AWS's launch posts. `us-east-2` and `us-west-2` match `us-east-1` on every line.
 `ap-south-1` and `eu-south-2` match its compute rates to within rounding. They
 charge 10% to 14% more for snapshot storage and 4.9% to 9.6% more for snapshot
 reads and writes. Every other region charges more on every line. Compute costs
 from under 0.1% more in `eu-north-1` to 47.8% more in `ap-east-1`. Snapshot
-lines cost from 4.5% more (storage in `eu-north-1`) to 59.8% more (writes in
-`ap-east-1`). Regional usage types have prefixes that must be removed before
+lines cost from 4.5% more (storage in `eu-north-1`) to 90.0% more (storage in
+`sa-east-1`). Regional usage types have prefixes that must be removed before
 comparing the same dimension.
 
 Image storage has a one-week minimum. Running idle VMs still incur baseline
@@ -642,8 +662,9 @@ tags provide per-instance compute attribution.
 `arn:aws:lambda:<region>:<account>:microvm:<id>` and the bare id with
 `ValidationException` before any authorization: the `resource` pattern the
 service enforces admits `function`, `layer`, `code-signing-config`,
-`event-source-mapping`, `capacity-provider`, and `network-connector` ARNs and
-no MicroVM form. Tag-based lookup of VMs is blocked by the platform, and
+`event-source-mapping`, `capacity-provider`, `network-connector`, and
+`microvm-image` ARNs and no `microvm` form (service model read 2026-12-17,
+botocore 1.45.2, API `2025-09-09`). Tag-based lookup of VMs is blocked by the platform, and
 finding a VM by name needs the caller's own record; `microvms_core::names`
 is that record, shared by the CLI and both bindings.
 
@@ -677,7 +698,9 @@ preserve absent dimensions as unknown rather than zero.
 ## The managed base image has two versions, and its versions are bare integers
 
 Measured 2026-08-15 and 2026-08-16. The managed-image listing returned
-`al2023-1`, with versions `"0"` and `"1"`; availability can change. A build
+`al2023-1`, with versions `"0"` and `"1"`; availability can change. Listed
+again on 2026-12-17 (us-east-1, API `2025-09-09`), it returned versions `"0"`
+through `"4"`. A build
 pinned to `"1"` read back as `"1.0"`, and `baseImageVersion: "999"` for
 `al2023-1` failed with HTTP 400 before creating an image. Discover valid request
 versions through the managed-version listing, retain their service-provided

@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import math
 import os
+import re
 import secrets
 import subprocess
 import time
@@ -33,6 +34,9 @@ CLEANUP_SECONDS = 180
 VISIBILITY_SECONDS = 60
 POLL_SECONDS = 2
 BASELINE_SECONDS = 60
+# The Node driver reads a rejection's code from `error.cause.message`, so the key alone
+# doesn't make the value a code. Only this shape reaches the log.
+CODE_SHAPE = re.compile(r"ERR_[A-Z0-9_]{1,60}")
 
 
 def finite(value: Any) -> bool:
@@ -67,6 +71,10 @@ def observed_after_ready(phase: dict, ready_at: float, binding: str) -> bool:
     return binding == "python" and finite(observed) and ready_at <= observed
 
 
+def phase_prefix(policy: dict) -> str:
+    return f"retry maxAttempts={policy['maxAttempts']}"
+
+
 def verdicts(report: dict, binding: str = "python") -> list[tuple[str, bool]]:
     phases = report.get("phases") or []
     checks = [("reports both configured retry policies", len(phases) == len(POLICIES))]
@@ -75,7 +83,7 @@ def verdicts(report: dict, binding: str = "python") -> list[tuple[str, bool]]:
         rows = phase.get("outcomes") or []
         accepted = [row for row in rows if row.get("accepted") is True]
         errors = [row for row in rows if row.get("accepted") is False]
-        prefix = f"retry maxAttempts={policy['maxAttempts']}"
+        prefix = phase_prefix(policy)
         # Ordinary transport/5xx failures retain five retries. The final throttle bit
         # cannot reveal those earlier failures, so do not infer an all-throttle sequence.
         cap = policy["maxAttempts"] + 5
@@ -139,6 +147,59 @@ def verdicts(report: dict, binding: str = "python") -> list[tuple[str, bool]]:
             )
         )
     return checks
+
+
+def typed(value: Any, *kinds: type) -> Any:
+    """`value` when it's absent or exactly one of `kinds`, else only its type's name."""
+    if value is None or type(value) in kinds:
+        return value
+    return f"<{type(value).__name__}>"
+
+
+def rejected_detail(report: Any, policy_index: int) -> str:
+    """One phase's rejected launches, for the detail of a check that failed.
+
+    Typed fields only, and each only at its own type: the drivers keep an error's
+    message out of their report and `run_driver` keeps their raw output out of the log,
+    so a string passes through here only when it has a code's shape. An absent field
+    prints as None, and nothing raises: a malformed report still gets its verdicts.
+    """
+    phases = report.get("phases") if isinstance(report, dict) else None
+    in_range = isinstance(phases, list) and 0 <= policy_index < len(phases)
+    phase = phases[policy_index] if in_range else None
+    outcomes = phase.get("outcomes") if isinstance(phase, dict) else None
+    outcomes = outcomes if isinstance(outcomes, list) else []
+    rows = [row for row in outcomes if isinstance(row, dict)]
+    rejected = []
+    for row in rows:
+        if row.get("accepted") is not False:
+            continue
+        code = row.get("code")
+        coded = type(code) is str and CODE_SHAPE.fullmatch(code)
+        details = row.get("details")
+        details = details if isinstance(details, dict) else {}
+        rejected.append(
+            {
+                "code": code if coded else typed(code),
+                "retryable": typed(row.get("retryable"), bool),
+                "throttled": typed(details.get("throttled"), bool),
+                "attemptCount": typed(details.get("attemptCount"), int),
+                "backoffSeconds": typed(details.get("backoffSeconds"), int, float),
+            }
+        )
+    accepted = sum(row.get("accepted") is True for row in rows)
+    return (
+        f"outcomes={len(outcomes)} accepted={accepted} "
+        f"rejectedCount={len(rejected)} rejected={rejected!r}"
+    )
+
+
+def failure_detail(report: Any, name: str) -> str:
+    """The detail of the failing verdict `name`: its phase's launches, if it has one."""
+    for index, policy in enumerate(POLICIES):
+        if name.startswith(f"{phase_prefix(policy)} "):
+            return rejected_detail(report, index)
+    return ""
 
 
 def run_driver(command: list[str], request: dict) -> tuple[dict, set[str], str]:
@@ -285,7 +346,10 @@ def drive_retry_telemetry(
             results.check(f"{binding} retry driver completes", not failure, failure)
             prefix = "BIND-3" if binding == "python" else "BIND-4"
             for name, ok in verdicts(report, binding):
-                results.check(f"{prefix} {binding} {name}", ok)
+                # A passing check prints as it always has; only a failure says what the
+                # phase's launches were, which the summary line below can't.
+                detail = "" if ok else failure_detail(report, name)
+                results.check(f"{prefix} {binding} {name}", ok, detail)
             rows = [
                 row
                 for phase in report.get("phases", [])

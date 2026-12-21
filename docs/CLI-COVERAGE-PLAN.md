@@ -4,7 +4,8 @@
 > applies; the numbers below are outdated.**
 >
 > All five waves shipped and the conformance flip landed. `conformance/run_rs.py`
-> expresses every named check with none skipped. It no longer carries an
+> expresses every named check, and the only skip it expects is #629's deferred
+> measurement when the service answers inconclusively. It no longer carries an
 > `UNSUPPORTED` table or an `unsupported()` helper. Instead, the suite computes
 > its own coverage line from what ran (`expressed = passed + failed`, denominator
 > plus skips), so no document has to keep a quoted figure in step. As a result,
@@ -18,8 +19,12 @@
 >
 > Read this for *why* each surface exists and what the constraints were. For what
 > the suite covers today, run it, or read the summary block at the end of
-> `conformance/run_rs.py`. That block derives the coverage number from the checks
-> that ran instead of quoting a stored figure, so it stays accurate.
+> `run_suite` in `conformance/lanes/suite.py`. That block derives the coverage number
+> from the checks that ran instead of quoting a stored figure, so it stays accurate.
+>
+> The "Out of scope" section below rules out `microvm shell` because the plan took
+> the platform's shell-auth path to be unreachable. `microvm shell` exists today.
+> See [`shell` in the command reference](reference/cli.md#shell).
 
 **Goal (as written, before implementation).** `conformance/run_rs.py` currently
 expresses 38 of 72 named checks and prints 34 as SKIP, each naming the missing

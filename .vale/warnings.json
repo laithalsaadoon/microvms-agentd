@@ -16,7 +16,7 @@
     "Readability.AutomatedReadability": 34,
     "Readability.ColemanLiau": 50,
     "Readability.FleschKincaid": 37,
-    "Readability.FleschReadingEase": 63,
+    "Readability.FleschReadingEase": 62,
     "Readability.GunningFog": 21,
     "Readability.LIX": 58,
     "Readability.SMOG": 42,
@@ -31,7 +31,7 @@
     "ai-tells.ConsequenceClause": 28,
     "ai-tells.ConsequenceParticiple": 4,
     "ai-tells.ContrastiveNegation": 4,
-    "ai-tells.CoordinatedReveal": 3,
+    "ai-tells.CoordinatedReveal": 2,
     "ai-tells.DoubleHyphen": 74,
     "ai-tells.EnforcementMetaphors": 4,
     "ai-tells.FigurativeCarries": 72,
@@ -68,7 +68,7 @@
     "ai-tells.VerbTricolon": 141,
     "proselint.Diacritical": 8,
     "proselint.Needless": 1,
-    "write-good.Passive": 506,
+    "write-good.Passive": 505,
     "write-good.TooWordy": 243,
     "write-good.Weasel": 16
   }
