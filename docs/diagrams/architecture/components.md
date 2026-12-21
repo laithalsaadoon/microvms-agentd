@@ -25,7 +25,7 @@ classDiagram
             +resume()
             +terminate(opts)
         }
-        %% Type: `crates/microvms-app/src/control/mod.rs:151`.
+        %% Type: `crates/microvms-app/src/control/mod.rs:152`.
         %% Methods: `crates/microvms-app/src/control/image.rs:188`, `crates/microvms-app/src/control/microvm.rs:433`, `crates/microvms-app/src/control/microvm.rs:628`, `crates/microvms-app/src/control/microvm.rs:929`, `crates/microvms-app/src/control/microvm.rs:947`.
         class ControlPlane {
             +create_image(request)

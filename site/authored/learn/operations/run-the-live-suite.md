@@ -88,4 +88,4 @@ A live run that shows the platform behaving differently from [Platform](/interna
 
 ## 8. The docs site
 
-`mise run docs:check` builds and gates the site: install, sync, the brace gate, the build, the typecheck, and the probes over `dist/`. It is out of `check` because it needs a `pnpm install`, and a gate that fails on a fresh clone is a gate people learn to skip. Treat a green `check` as saying nothing about the site.
+`mise run docs:check` builds and gates the site: install, lint, the spell check, sync, the brace gate, the build, the typecheck, and the probes over `dist/`. It is out of `check` because it needs a `pnpm install`, and a gate that fails on a fresh clone is a gate people learn to skip. Treat a green `check` as saying nothing about the site.

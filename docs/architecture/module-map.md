@@ -71,11 +71,13 @@ The edges layer implements the application ports with production I/O: signed con
 
 ## microvms-core
 
-The composition root presents the Rust client API used by the CLI and language bindings, re-exporting the domain, application, edges, and protocol layers. `crates/microvms-core/src/lib.rs:58-98` Its prelude supplies extension traits that construct application types with production ports. `crates/microvms-core/src/prelude.rs:2-17`
+The composition root presents the Rust client API used by the CLI and language bindings, re-exporting the domain, application, edges, and protocol layers. `crates/microvms-core/src/lib.rs:58-98` Its prelude supplies extension traits that construct application types with production ports. `crates/microvms-core/src/prelude.rs:2-17` Its `ledger` and `history` modules compose the app's run ledger and VM history with the edges' file store and the production clock. `crates/microvms-core/src/ledger.rs:2-31` `crates/microvms-core/src/history.rs:2-17`
 
 - `crates/microvms-core/src/lib.rs:2`
 - `crates/microvms-core/src/prelude.rs:2`
 - `crates/microvms-core/src/identity.rs:2`
+- `crates/microvms-core/src/ledger.rs:2`
+- `crates/microvms-core/src/history.rs:2`
 
 ## microvms-cli
 

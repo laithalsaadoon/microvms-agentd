@@ -18,8 +18,8 @@ The shared implementation is in `crates/microvms-app/src/sandbox.rs` and
 `crates/microvms-app/src/control/ensure.rs`. The Python and Node request types
 convert to these same application requests.
 
-For coding-agent workflows, `AgentImageSpec` describes the image and
-`AgentVm` composes launch and task execution. These helpers are defined in
+For coding-agent workflows, `AgentSpec` describes an agent to install in the
+image and `AgentVm` composes launch and task execution. These helpers are defined in
 `crates/microvms-app/src/agents/mod.rs`. A harness-specific provider belongs in
 the consuming project; this repository supplies the reusable client and daemon.
 

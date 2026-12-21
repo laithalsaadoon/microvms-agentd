@@ -115,13 +115,35 @@ sequenceDiagram
     participant Daemon as agentd
     participant Disk as guest filesystem
     CLI->>App: upload_file(path, bytes, mode)
+    App->>Edges: health request, once per session
+    Edges->>Daemon: health through endpoint
+    Daemon-->>Edges: health, with the default-user header when configured
+    Edges-->>App: health response
+    opt default-user header present
+        App->>Edges: exec id as the default user
+        Edges->>Daemon: exec requests
+        Daemon-->>Edges: user and group ids
+        Edges-->>App: user and group ids
+    end
+    opt non-root default user
+        App->>Edges: exec as root, prepare a private staging directory
+        Edges->>Daemon: exec requests
+        Daemon-->>Edges: staging path
+        Edges-->>App: staging path
+    end
     App->>Edges: PUT fs/file with headers and body
     Edges->>Daemon: upload through endpoint
-    Daemon->>Disk: create parents, open destination
+    Daemon->>Disk: create parents, open destination or staged payload
     Daemon->>Disk: copy_guarded, apply mode
     Disk-->>Daemon: write complete
     Daemon-->>Edges: 204 No Content
     Edges-->>App: HTTP response
+    opt non-root default user
+        App->>Edges: exec as root, hand the staged payload to the user
+        Edges->>Daemon: exec requests
+        App->>Edges: exec as the user, install at the destination
+        Edges->>Daemon: exec requests
+    end
     App-->>CLI: upload succeeded
 ```
 

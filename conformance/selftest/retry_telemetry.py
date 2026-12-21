@@ -3,7 +3,9 @@
 
 from __future__ import annotations
 
+import contextlib
 import copy
+import io
 import json
 import sys
 import tempfile
@@ -22,6 +24,7 @@ from lanes.retry_telemetry import (
     cleanup,
     drive_retry_telemetry,
     inventory,
+    rejected_detail,
     run_driver,
     verdicts,
 )
@@ -253,10 +256,179 @@ def clean(plane: Plane) -> bool:
     )
 
 
+# Stands in for an error's message, which no driver reports and no check line may print.
+UNTYPED = "selftest-untyped-canary"
+PLATFORM_ROW = (
+    "{'code': 'ERR_PLATFORM', 'retryable': False, 'throttled': False, "
+    "'attemptCount': 1, 'backoffSeconds': 0.0}"
+)
+ABSENT_ROW = (
+    "{'code': None, 'retryable': None, 'throttled': None, "
+    "'attemptCount': None, 'backoffSeconds': None}"
+)
+THROTTLE_CHECK = (
+    "retry maxAttempts=1 exposes typed retryable throttles for rejected launches"
+)
+
+
+def rejecting_report(row: dict) -> dict:
+    """`report()` with `row` as one of its first phase's rejected launches."""
+    data = report()
+    for phase in data["phases"]:
+        phase["observedAtMilliseconds"] = 102000
+    data["phases"][0]["outcomes"][1] = row
+    return data
+
+
+def driven_lines(data: dict) -> list[str]:
+    """The check lines the lane prints when both bindings' drivers report `data`."""
+    output = io.StringIO()
+    built = SimpleNamespace(
+        commands={"python": ["python", "-I", "old"], "node": ["node", "old", "addon"]}
+    )
+    with (
+        patch("lanes.retry_telemetry.bounded_plane", return_value=Plane()),
+        patch("lanes.retry_telemetry.run_driver", return_value=(data, {"new"}, "")),
+        patch("lanes.retry_telemetry.cleanup", return_value=True),
+        patch.dict("os.environ", {"MICROVM_EXECUTION_ROLE_ARN": "role"}),
+        contextlib.redirect_stdout(output),
+    ):
+        drive_retry_telemetry(
+            SimpleNamespace(region="us-east-1"),
+            SimpleNamespace(data={"imageIdentifier": IMAGE}),
+            SimpleNamespace(wait=lambda _timeout: built),
+            None,
+            Results(probe=True),
+        )
+    return [line for line in output.getvalue().splitlines() if "BIND-" in line]
+
+
+def check_failure_detail(results: Results) -> None:
+    """A failing check names its phase's rejected launches, by typed fields alone."""
+    lines = driven_lines(
+        rejecting_report(
+            {
+                "accepted": False,
+                "code": "ERR_PLATFORM",
+                "retryable": False,
+                "details": {
+                    "attemptCount": 1,
+                    "backoffSeconds": 0.0,
+                    "throttled": False,
+                },
+                "message": UNTYPED,
+                "vmId": UNTYPED,
+            }
+        )
+    )
+    probes = [line for line in lines if line.startswith("  PROBE ")]
+    # `Results.check` prints a detail on a pass too, so each is given only on a failure.
+    named = [line.split(" — ")[0] for line in probes] == [
+        f"  PROBE BIND-3 python {THROTTLE_CHECK}",
+        f"  PROBE BIND-4 node {THROTTLE_CHECK}",
+    ] and all(
+        " — outcomes=8 accepted=1 rejectedCount=7 rejected=[" in line
+        and line.count(PLATFORM_ROW) == 1
+        and line.count("'code': 'ERR_RETRYABLE'") == 6
+        for line in probes
+    )
+    results.check(
+        "retry telemetry names a failing check's rejected launches by typed fields",
+        named,
+        "" if named else repr(probes),
+    )
+    passes = [line for line in lines if line.startswith("  PASS  ")]
+    detailed = [line for line in passes if " — " in line]
+    results.check(
+        "retry telemetry leaves a passing check's line without a detail",
+        len(passes) + len(probes) == len(lines) and bool(passes) and not detailed,
+        repr(detailed) if detailed else "",
+    )
+
+    # Each field at the wrong type, and prose where the code belongs.
+    hostile = {
+        "accepted": False,
+        "code": f"ERR_PLATFORM: {UNTYPED}",
+        "retryable": UNTYPED,
+        "details": {
+            "attemptCount": True,
+            "backoffSeconds": [UNTYPED],
+            "throttled": {UNTYPED: UNTYPED},
+        },
+        "message": UNTYPED,
+    }
+    detail = rejected_detail(rejecting_report(hostile), 0)
+    wrong_types = (
+        "{'code': '<str>', 'retryable': '<str>', 'throttled': '<dict>', "
+        "'attemptCount': '<bool>', 'backoffSeconds': '<list>'}"
+    )
+    typed_only = (
+        not any(UNTYPED in line for line in lines)
+        and UNTYPED not in detail
+        and wrong_types in detail
+    )
+    results.check(
+        "retry telemetry keeps untyped report fields out of a failing check's detail",
+        typed_only,
+        "" if typed_only else detail,
+    )
+
+    empty = "outcomes=0 accepted=0 rejectedCount=0 rejected=[]"
+    absent = (
+        f"outcomes=4 accepted=0 rejectedCount=2 rejected=[{ABSENT_ROW}, {ABSENT_ROW}]"
+    )
+    malformed = [
+        (None, empty),
+        ([], empty),
+        ({}, empty),
+        ({"phases": None}, empty),
+        ({"phases": UNTYPED}, empty),
+        ({"phases": [None]}, empty),
+        ({"phases": [{"outcomes": UNTYPED}]}, empty),
+        (
+            {
+                "phases": [
+                    {
+                        "outcomes": [
+                            None,
+                            UNTYPED,
+                            {"accepted": False},
+                            {"accepted": False, "details": UNTYPED},
+                        ]
+                    }
+                ]
+            },
+            absent,
+        ),
+    ]
+    built = []
+    for data, _ in malformed:
+        try:
+            built.append(rejected_detail(data, 0))
+        except Exception as error:  # noqa: BLE001 - the raise is the finding
+            built.append(f"raised {type(error).__name__}")
+    probes = [
+        line
+        for line in driven_lines(rejecting_report({"accepted": False}))
+        if line.startswith("  PROBE ")
+    ]
+    tolerated = (
+        built == [expected for _, expected in malformed]
+        and len(probes) == 2
+        and all(line.count(ABSENT_ROW) == 1 for line in probes)
+    )
+    results.check(
+        "retry telemetry builds a failing check's detail from a malformed report",
+        tolerated,
+        "" if tolerated else repr(built + probes),
+    )
+
+
 def check_retry_telemetry(results: Results) -> None:
     check_baseline_retries(results)
     check_drivers(results)
     check_observation_resolution(results)
+    check_failure_detail(results)
     calls = []
     bounded_plane(
         SimpleNamespace(client=lambda *args, **kwargs: calls.append((args, kwargs)))

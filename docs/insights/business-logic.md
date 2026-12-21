@@ -52,7 +52,7 @@ This index covers domain validation and calculations in `microvms-domain`, orche
 | Invariant | Where enforced | Citation |
 | --- | --- | --- |
 | Baseline, peak, and headroom accessors read the size table; headroom is the difference between its peak and baseline. | `SizeClass` accessors | `crates/microvms-domain/src/sizing.rs:218`, `crates/microvms-domain/src/sizing.rs:243` |
-| Run and build hook timeouts are distinct types with separately checked constructors. | `RunHookTimeout` and `BuildHookTimeout` | `crates/microvms-domain/src/hooks.rs:44`, `crates/microvms-domain/src/hooks.rs:50` |
+| Run and build hook timeouts are distinct types with separately checked constructors. | `RunHookTimeout` and `BuildHookTimeout` | `crates/microvms-domain/src/hooks.rs:46`, `crates/microvms-domain/src/hooks.rs:52` |
 | Duration values carry measured or projected provenance. Planned usage is wrapped as projected before report generation. | `DurationP` and `estimate_run` | `crates/microvms-domain/src/cost.rs:391`, `crates/microvms-domain/src/cost.rs:1936` |
 | Unknown prices remain unpriced; a total containing them is a lower bound with the unpriced items attached. | `build_line` and `Total::of` | `crates/microvms-domain/src/cost.rs:1701`, `crates/microvms-domain/src/cost.rs:732` |
 

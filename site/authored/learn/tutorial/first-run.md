@@ -19,8 +19,10 @@ create billable AWS resources.
 
 You need AWS CLI v2, your normal AWS credential configuration, and a region
 where your account can use Lambda MicroVMs. `--region` takes any region name,
-as does `AWS_REGION`. `microvm constants` lists the 14 regions the Pricing API
-priced MicroVMs in on 2026-10-24. In another region, a call can fail with an
+as does `AWS_REGION`. `microvm constants` lists the regions the Pricing API
+priced MicroVMs in on 2026-10-24. AWS has launched MicroVMs in more regions
+since then, and [Platform](/internals/platform/) names them. In a region
+outside that list, a call can fail with an
 `AccessDeniedException` and no message, and the error says to check that AWS
 runs MicroVMs there as well as your IAM policy.
 

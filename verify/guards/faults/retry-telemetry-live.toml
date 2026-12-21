@@ -83,3 +83,23 @@ transform = { file = "conformance/drivers/retry.mjs", replace = 'maxAttempts: po
 id = "retry-live-node-pending-timestamps"
 message = "FAIL  retry node driver forwards policy and stable launch fields"
 transform = { file = "conformance/drivers/retry.mjs", replace = 'runningAt: value.runningAt ?? null', with = 'runningAt: value.runningAt' }
+
+[[family.fault]]
+id = "retry-live-failure-detail"
+message = "FAIL  retry telemetry names a failing check's rejected launches by typed fields"
+transform = { file = "conformance/lanes/retry_telemetry.py", replace = 'detail = "" if ok else failure_detail(report, name)', with = 'detail = ""' }
+
+[[family.fault]]
+id = "retry-live-passing-detail"
+message = "FAIL  retry telemetry leaves a passing check's line without a detail"
+transform = { file = "conformance/lanes/retry_telemetry.py", replace = 'detail = "" if ok else failure_detail(report, name)', with = 'detail = failure_detail(report, name)' }
+
+[[family.fault]]
+id = "retry-live-detail-code-shape"
+message = "FAIL  retry telemetry keeps untyped report fields out of a failing check's detail"
+transform = { file = "conformance/lanes/retry_telemetry.py", replace = 'coded = type(code) is str and CODE_SHAPE.fullmatch(code)', with = 'coded = type(code) is str' }
+
+[[family.fault]]
+id = "retry-live-detail-malformed"
+message = "FAIL  retry telemetry builds a failing check's detail from a malformed report"
+transform = { file = "conformance/lanes/retry_telemetry.py", replace = 'details = details if isinstance(details, dict) else {}', with = 'details = details or {}' }
