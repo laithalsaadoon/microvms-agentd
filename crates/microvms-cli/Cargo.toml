@@ -86,7 +86,7 @@ unicode-width = "0.2"
 # tree, and the bytes still travel through `microvms-core`'s session like every
 # other upload. Correctness never depends on its event stream — every event only
 # triggers a re-hash, and the hash compare is what decides whether bytes move.
-notify = "8"
+notify = "9"
 
 # ── the fast install path (issue #76) ───────────────────────────────────────
 #
