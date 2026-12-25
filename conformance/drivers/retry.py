@@ -2,18 +2,31 @@
 """Bounded launch probes through Python's public binding, JSON lines on stdin/stdout.
 
 Tokens arrive only on stdin. Accepted IDs are emitted immediately for independent cleanup;
-errors expose typed telemetry only, never exception messages or request payloads.
+errors expose typed telemetry only, never exception messages or request payloads. The one
+thing read from a message is the HTTP status in its opening words, reported as a number.
 """
 
 from __future__ import annotations
 
 import asyncio
 import json
+import re
 import sys
 import time
 from typing import Any
 
 import microvms
+
+# The client words a refused call "<operation> failed with HTTP <status>: " and then quotes
+# the service, which can name an account, an ARN or a request. The status isn't a typed
+# field of the error, so it's read from those opening words alone: a status elsewhere in a
+# message is the service's text, not the reply's status.
+HTTP_STATUS = re.compile(r"RunMicrovm failed with HTTP ([1-5][0-9]{2}): ")
+
+
+def http_status(error: BaseException) -> int | None:
+    found = HTTP_STATUS.match(str(error))
+    return int(found.group(1)) if found else None
 
 
 def emit(event: str, **fields: Any) -> None:
@@ -66,6 +79,7 @@ async def run(request: dict) -> None:
                     "accepted": False,
                     "code": error.code,
                     "retryable": error.retryable,
+                    "httpStatus": http_status(error),
                     "details": {
                         "attemptCount": error.attempt_count,
                         "backoffSeconds": error.backoff_seconds,

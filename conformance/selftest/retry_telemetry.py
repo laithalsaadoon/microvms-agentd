@@ -33,6 +33,12 @@ from lanes.retry_telemetry import (
 # fakes' images are ARN-shaped and their listings honor that filter the same way.
 IMAGE = "arn:aws:lambda:us-east-1:000000000000:microvm-image:image"
 OTHER_IMAGE = "arn:aws:lambda:us-east-1:000000000000:microvm-image:other"
+# Stands in for an error's message, which no driver reports and no check line may print.
+UNTYPED = "selftest-untyped-canary"
+# The client's wording for a refused call, then a message that only quotes that wording.
+# The stub bindings raise the first under maxAttempts=1 and the second under maxAttempts=3.
+REFUSED = f'RunMicrovm failed with HTTP 429: the service said "{UNTYPED}".'
+MESSAGES = {1: REFUSED, 3: f"could not read the RunMicrovm response ({REFUSED})"}
 PYTHON_BINDING = """
 import time
 class MicrovmError(Exception):
@@ -40,6 +46,7 @@ class MicrovmError(Exception):
     retryable = True
     throttled = True
     def __init__(self, attempts):
+        super().__init__(MESSAGES[attempts])
         self.attempt_count = attempts
         self.backoff_seconds = 0 if attempts == 1 else 0.3
 class Region:
@@ -99,7 +106,7 @@ class Sandbox {
       agentToken: 'canary-agent', clientToken: 'canary-client', identity: false,
       wait: false, maxIdleSec: 900, suspendedSec: 900, maxDurationSec: 900});
     if (this.denied) {
-      const error = new Error('private error', {cause: new Error('ERR_RETRYABLE')});
+      const error = new Error(MESSAGES[this.attempts], {cause: new Error('ERR_RETRYABLE')});
       error.details = {attemptCount: this.attempts,
         backoffSeconds: this.attempts === 1 ? 0 : 0.3, throttled: true};
       throw error;
@@ -130,12 +137,13 @@ def check_drivers(results: Results) -> None:
     driver = REPO / "conformance" / "drivers"
     python = (
         "import sys, types, runpy; stub=types.ModuleType('microvms'); "
+        f"stub.MESSAGES={MESSAGES!r}; "
         f"exec({PYTHON_BINDING!r}, stub.__dict__); sys.modules['microvms']=stub; "
         f"runpy.run_path({str(driver / 'retry.py')!r}, run_name='__main__')"
     )
     with tempfile.TemporaryDirectory() as tmp:
         stub = Path(tmp) / "binding.cjs"
-        stub.write_text(NODE_BINDING)
+        stub.write_text(f"const MESSAGES = {json.dumps(MESSAGES)};" + NODE_BINDING)
         commands = {
             "python": [sys.executable, "-I", "-c", python],
             "node": ["node", str(driver / "retry.mjs"), str(stub)],
@@ -147,6 +155,29 @@ def check_drivers(results: Results) -> None:
                 not failure
                 and known == {"fake-one"}
                 and all(ok for _, ok in verdicts(data, binding)),
+            )
+            # Every other launch is refused, so four of the first phase and two of the
+            # second. The status is a number where the message opens with it, and absent
+            # where a message only quotes one; the rest of either message stays behind.
+            statuses = json.dumps(
+                [
+                    [
+                        row.get("httpStatus")
+                        for row in phase.get("outcomes", [])
+                        if row.get("accepted") is False
+                    ]
+                    for phase in data.get("phases", [])
+                ]
+            )
+            status_only = (
+                statuses == "[[429, 429, 429, 429], [null, null]]"
+                and UNTYPED not in json.dumps(data)
+            )
+            results.check(
+                f"retry {binding} driver reports a rejection's HTTP status "
+                "and no other part of its message",
+                status_only,
+                "" if status_only else statuses[:200],
             )
             if binding == "node":
                 results.check(
@@ -256,15 +287,14 @@ def clean(plane: Plane) -> bool:
     )
 
 
-# Stands in for an error's message, which no driver reports and no check line may print.
-UNTYPED = "selftest-untyped-canary"
-PLATFORM_ROW = (
+PLATFORM_FIELDS = (
     "{'code': 'ERR_PLATFORM', 'retryable': False, 'throttled': False, "
-    "'attemptCount': 1, 'backoffSeconds': 0.0}"
+    "'attemptCount': 1, 'backoffSeconds': 0.0, 'httpStatus': "
 )
+PLATFORM_ROW = PLATFORM_FIELDS + "'unknown'}"
 ABSENT_ROW = (
     "{'code': None, 'retryable': None, 'throttled': None, "
-    "'attemptCount': None, 'backoffSeconds': None}"
+    "'attemptCount': None, 'backoffSeconds': None, 'httpStatus': 'unknown'}"
 )
 THROTTLE_CHECK = (
     "retry maxAttempts=1 exposes typed retryable throttles for rejected launches"
@@ -360,7 +390,7 @@ def check_failure_detail(results: Results) -> None:
     detail = rejected_detail(rejecting_report(hostile), 0)
     wrong_types = (
         "{'code': '<str>', 'retryable': '<str>', 'throttled': '<dict>', "
-        "'attemptCount': '<bool>', 'backoffSeconds': '<list>'}"
+        "'attemptCount': '<bool>', 'backoffSeconds': '<list>', 'httpStatus': 'unknown'}"
     )
     typed_only = (
         not any(UNTYPED in line for line in lines)
@@ -424,11 +454,65 @@ def check_failure_detail(results: Results) -> None:
     )
 
 
+def check_status_detail(results: Results) -> None:
+    """A rejected launch's row names its reply's HTTP status, as a status and nothing else."""
+    platform = {
+        "accepted": False,
+        "code": "ERR_PLATFORM",
+        "retryable": False,
+        "details": {"attemptCount": 1, "backoffSeconds": 0.0, "throttled": False},
+    }
+    probes = [
+        line
+        for line in driven_lines(rejecting_report({**platform, "httpStatus": 409}))
+        if line.startswith("  PROBE ")
+    ]
+    # The six rejections `report()` supplies carry no status, so theirs reads `unknown`.
+    named = len(probes) == 2 and all(
+        line.count(PLATFORM_FIELDS + "409}") == 1
+        and line.count("'httpStatus': 'unknown'}") == 6
+        for line in probes
+    )
+    results.check(
+        "retry telemetry names a failing check's rejected launches by HTTP status",
+        named,
+        "" if named else repr(probes),
+    )
+
+    def row(status: Any) -> str:
+        detail = rejected_detail(
+            rejecting_report({**platform, "httpStatus": status}), 0
+        )
+        return detail.split("'httpStatus': ")[1].split("}")[0]
+
+    malformed = [
+        UNTYPED,
+        "409",
+        f"409 {UNTYPED}",
+        True,
+        409.0,
+        99,
+        600,
+        -409,
+        [409],
+        {UNTYPED: 409},
+        None,
+    ]
+    printed = [row(status) for status in malformed] + [row(100), row(599)]
+    shaped = printed == ["'unknown'"] * len(malformed) + ["100", "599"]
+    results.check(
+        "retry telemetry keeps a malformed HTTP status out of a failing check's detail",
+        shaped,
+        "" if shaped else repr(printed),
+    )
+
+
 def check_retry_telemetry(results: Results) -> None:
     check_baseline_retries(results)
     check_drivers(results)
     check_observation_resolution(results)
     check_failure_detail(results)
+    check_status_detail(results)
     calls = []
     bounded_plane(
         SimpleNamespace(client=lambda *args, **kwargs: calls.append((args, kwargs)))

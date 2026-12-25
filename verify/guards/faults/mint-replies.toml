@@ -1,0 +1,27 @@
+# ── mint-replies: FAIL_TO_PASS entries tools/fail-to-pass.py emitted ──
+
+# FAIL_TO_PASS: fails on 2a0fddde78c5 with the fix taken out (tools/fail-to-pass.py).
+[[fault]]
+id = "f2p-a-mint-reply-that-fails-to-parse-keeps-the-token-out-of"
+guard = "control::microvm::tests::a_mint_reply_that_fails_to_parse_keeps_the_token_out_of_the_error"
+run = ["cargo", "test", "-p", "microvms-app", "--lib", "--", "--exact", "control::microvm::tests::a_mint_reply_that_fails_to_parse_keeps_the_token_out_of_the_error"]
+expect = "test-failed"
+suite = "rust"
+patch = "verify/guards/faults/f2p-a-mint-reply-that-fails-to-parse-keeps-the-token-out-of.patch"
+
+[[fault]]
+id = "mint-reply-plain-parse"
+guard = "control::microvm::tests::a_mint_reply_that_fails_to_parse_keeps_the_token_out_of_the_error"
+run = ["cargo", "test", "-p", "microvms-app", "--lib", "--", "--exact", "control::microvm::tests::a_mint_reply_that_fails_to_parse_keeps_the_token_out_of_the_error"]
+expect = "test-failed"
+suite = "rust"
+# One caller back on the plain parse, which quotes the body and keeps serde's error as the source.
+transform = { file = "crates/microvms-app/src/control/microvm.rs", replace = "reply.json_credential(\"CreateMicrovmAuthToken\")?;", with = "reply.json(\"CreateMicrovmAuthToken\")?;" }
+
+[[fault]]
+id = "shell-mint-reply-plain-parse"
+guard = "control::microvm::tests::a_mint_reply_that_fails_to_parse_keeps_the_token_out_of_the_error"
+run = ["cargo", "test", "-p", "microvms-app", "--lib", "--", "--exact", "control::microvm::tests::a_mint_reply_that_fails_to_parse_keeps_the_token_out_of_the_error"]
+expect = "test-failed"
+suite = "rust"
+transform = { file = "crates/microvms-app/src/control/microvm.rs", replace = "reply.json_credential(\"CreateMicrovmShellAuthToken\")?;", with = "reply.json(\"CreateMicrovmShellAuthToken\")?;" }

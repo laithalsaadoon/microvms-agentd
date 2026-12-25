@@ -1,0 +1,75 @@
+diff --git a/crates/microvms-edges/src/workspace.rs b/crates/microvms-edges/src/workspace.rs
+index f2db4d3..9dcf84e 100644
+--- a/crates/microvms-edges/src/workspace.rs
++++ b/crates/microvms-edges/src/workspace.rs
+@@ -256,11 +256,6 @@ fn pack_paths(dir: &Path, paths: &[String]) -> Result<Packed, WorkspaceError> {
+ /// `.git/hooks/pre-commit` (mode bits land verbatim) or sets `core.sshCommand` in
+ /// `.git/config` would execute on the *host*, as the caller, on their next `git` command.
+ /// Traversal refusal does not cover this: these are in-tree paths.
+-///
+-/// The refusal is by what a host filesystem opens, not by the exact spelling: a member is
+-/// skipped when any component of its path is a name [`names_the_git_dir`] says some
+-/// filesystem resolves to `.git`. The host this runs on may be macOS or Windows, where
+-/// `.GIT` is the repository directory.
+ fn extract(archive: &[u8], globs: &[String], dir: &Path) -> Result<Vec<Artifact>, WorkspaceError> {
+     let mut set = globset::GlobSetBuilder::new();
+     for glob in globs {
+@@ -290,7 +285,7 @@ fn extract(archive: &[u8], globs: &[String], dir: &Path) -> Result<Vec<Artifact>
+         // a config key written here runs on the host, outside the sandbox.
+         if path
+             .components()
+-            .any(|component| names_the_git_dir(component.as_os_str()))
++            .any(|component| component.as_os_str() == ".git")
+         {
+             continue;
+         }
+@@ -313,49 +308,6 @@ fn extract(archive: &[u8], globs: &[String], dir: &Path) -> Result<Vec<Artifact>
+     Ok(out)
+ }
+ 
+-/// Whether some filesystem a host can run on resolves `component` to `.git`.
+-///
+-/// The exact spelling is not the whole set. A case-insensitive volume (the macOS and
+-/// Windows defaults) opens `.GIT` as `.git`. HFS+ drops a fixed set of zero-width and
+-/// direction-control code points from a name before it compares it. NTFS drops trailing
+-/// dots and spaces, reads what follows a `:` as a stream of the file before it, and
+-/// answers to the short name `GIT~1`. Windows also reads a `\` as a separator, so each
+-/// piece between backslashes is judged as a name of its own. The rules are the ones git
+-/// applies to a tree entry under `core.protectHFS` and `core.protectNTFS`, applied
+-/// together whatever the host, so one name is refused everywhere. Two things here are
+-/// wider than git's: any `GIT~<digits>` counts as the short name, and a name that is not
+-/// UTF-8 is judged with each invalid byte read as U+FFFD.
+-///
+-/// Names that only start like it are not the directory: `.gitignore`, `.github`,
+-/// `.gitattributes`, `.gitmodules`, `repo.git` and `git` all pass.
+-fn names_the_git_dir(component: &std::ffi::OsStr) -> bool {
+-    let name = component.to_string_lossy();
+-    let compared: String = name.chars().filter(|&c| !hfs_ignores(c)).collect();
+-    compared.split('\\').any(|piece| {
+-        let stem = piece.split(':').next().unwrap_or_default();
+-        let stem = stem.trim_end_matches(['.', ' ']);
+-        stem.eq_ignore_ascii_case(".git") || is_ntfs_short_name(stem)
+-    })
+-}
+-
+-/// Whether HFS+ leaves `c` out of a name comparison: the code points git's
+-/// `core.protectHFS` check skips.
+-fn hfs_ignores(c: char) -> bool {
+-    matches!(
+-        c,
+-        '\u{200c}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{206a}'..='\u{206f}' | '\u{feff}'
+-    )
+-}
+-
+-/// Whether `stem` is an 8.3 short name NTFS can give `.git`: `GIT~` and a number.
+-fn is_ntfs_short_name(stem: &str) -> bool {
+-    stem.split_at_checked(4).is_some_and(|(head, number)| {
+-        head.eq_ignore_ascii_case("git~")
+-            && !number.is_empty()
+-            && number.bytes().all(|byte| byte.is_ascii_digit())
+-    })
+-}
+-
+ #[cfg(test)]
+ mod tests {
+     use super::*;

@@ -372,9 +372,66 @@ impl Reply {
         })
     }
 
+    /// [`Self::json`] for a reply that carries a credential, as the token mints' do.
+    ///
+    /// serde's message quotes the offending string value in full, and the body is the
+    /// token, so neither goes in the message and serde's error is not kept as the source.
+    /// What stays still tells a moved member from a truncated response: where the parse
+    /// failed, what kind of failure it was, and the body's top-level member names with
+    /// their JSON types.
+    pub(crate) fn json_credential<T: serde::de::DeserializeOwned>(
+        &self,
+        operation: &str,
+    ) -> Result<T, Error> {
+        serde_json::from_slice(&self.body).map_err(|error| {
+            let category = match error.classify() {
+                serde_json::error::Category::Io => "an I/O",
+                serde_json::error::Category::Syntax => "a syntax",
+                serde_json::error::Category::Data => "a data",
+                serde_json::error::Category::Eof => "an end-of-input",
+            };
+            let members = match serde_json::from_slice::<serde_json::Map<String, serde_json::Value>>(
+                &self.body,
+            ) {
+                Ok(map) => format!(
+                    "its top-level members are [{}]",
+                    map.iter()
+                        .map(|(name, value)| format!("{name}: {}", json_type(value)))
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                ),
+                Err(_) => "it is not a JSON object".to_string(),
+            };
+            Error::new(
+                ErrorKind::Platform,
+                format!(
+                    "could not read the {operation} response ({category} error at line {} \
+                     column {}). The service model for {API_PATH_VERSION} is what this client's \
+                     shapes are transcribed from, so a member that has moved is a drift-gate \
+                     failure rather than a transport bug. The body carries a credential and is \
+                     withheld; {members}.",
+                    error.line(),
+                    error.column()
+                ),
+            )
+        })
+    }
+
     /// Whether the status is a success. rest-json operations here answer 200 or 201.
     fn is_success(&self) -> bool {
         (200..300).contains(&self.status)
+    }
+}
+
+/// The JSON type of `value`, which [`Reply::json_credential`] names in place of the value.
+fn json_type(value: &serde_json::Value) -> &'static str {
+    match value {
+        serde_json::Value::Null => "null",
+        serde_json::Value::Bool(_) => "boolean",
+        serde_json::Value::Number(_) => "number",
+        serde_json::Value::String(_) => "string",
+        serde_json::Value::Array(_) => "array",
+        serde_json::Value::Object(_) => "object",
     }
 }
 

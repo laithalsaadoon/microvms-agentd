@@ -94,24 +94,26 @@ impl SseParser {
     pub fn feed(&mut self, chunk: &[u8]) -> Result<Vec<Frame>, Error> {
         self.buffer.extend_from_slice(chunk);
         let mut frames = Vec::new();
-        loop {
-            // Back up by one byte less than the longest terminator, because a terminator
-            // straddling a chunk boundary has its first bytes inside the already-scanned
-            // region. Backing up to zero instead is what made this quadratic.
-            let from = self.scanned.saturating_sub(MAX_TERMINATOR_LEN - 1);
-            let Some((body, consumed)) = find_frame_end(&self.buffer, from) else {
-                self.scanned = self.buffer.len();
-                break;
-            };
-            let raw = self.buffer[..body].to_vec();
-            self.buffer.drain(..consumed);
-            // Nothing past the terminator has been looked at yet — the search stopped at
-            // the first match — so the next pass starts over on what is left.
-            self.scanned = 0;
-            if let Some(frame) = parse_frame(&raw) {
+        // Where the next frame starts. Frames are parsed where they lie, and the bytes they
+        // took are dropped once, after the last one. Dropping them frame by frame moved the
+        // rest of the buffer once per frame, which is quadratic in a read that carries many
+        // small frames.
+        let mut start = 0;
+        // Back up by one byte less than the longest terminator, because a terminator
+        // straddling a chunk boundary has its first bytes inside the already-scanned
+        // region. Backing up to zero instead is what made this quadratic.
+        let mut from = self.scanned.saturating_sub(MAX_TERMINATOR_LEN - 1);
+        while let Some((body, consumed)) = find_frame_end(&self.buffer[start..], from) {
+            if let Some(frame) = parse_frame(&self.buffer[start..start + body]) {
                 frames.push(frame);
             }
+            start += consumed;
+            // Nothing past the terminator has been looked at yet (the search stopped at the
+            // first match), so the next search starts where the next frame does.
+            from = 0;
         }
+        self.buffer.drain(..start);
+        self.scanned = self.buffer.len();
 
         if self.buffer.len() > MAX_PENDING_BYTES {
             let held = self.buffer.len();
@@ -147,25 +149,24 @@ impl SseParser {
 /// line endings, and picking one spelling would work right up until it did not.
 fn find_frame_end(buffer: &[u8], from: usize) -> Option<(usize, usize)> {
     let tail = buffer.get(from..)?;
-    let mut earliest: Option<(usize, usize)> = None;
-    for terminator in [
-        b"\r\n\r\n".as_slice(),
-        b"\n\n".as_slice(),
-        b"\r\r".as_slice(),
-    ] {
-        let Some(idx) = find(tail, terminator) else {
-            continue;
+    // One pass, stopping at the first position where a terminator starts. A search per
+    // spelling read to the end of the buffer for each spelling that was absent, and did so
+    // again for every frame, which is quadratic in a read that carries many frames. The
+    // earliest start still wins: a `\n\n` begins only at a `\n`, and at a `\r` the next byte
+    // tells `\r\n\r\n` from `\r\r`, so at most one spelling starts at any position and the
+    // first hit has no tie to break.
+    for (idx, byte) in tail.iter().enumerate() {
+        let rest = &tail[idx..];
+        let width = match byte {
+            b'\n' if rest.starts_with(b"\n\n") => 2,
+            b'\r' if rest.starts_with(b"\r\n\r\n") => 4,
+            b'\r' if rest.starts_with(b"\r\r") => 2,
+            _ => continue,
         };
-        let idx = from + idx;
-        // A shorter terminator can be found at a lower index inside a longer one
-        // (`\n\n` sits at index+1 of `\r\n\r\n`), so the earliest start wins and ties
-        // break toward the longer match.
-        if earliest.is_none_or(|(start, _)| idx < start) {
-            earliest = Some((idx, terminator.len()));
-        }
+        let start = from + idx;
+        return Some((start, start + width));
     }
-    let (start, width) = earliest?;
-    Some((start, start + width))
+    None
 }
 
 fn find(haystack: &[u8], needle: &[u8]) -> Option<usize> {
@@ -534,6 +535,54 @@ mod tests {
              quadratic rescan is back (the linear path is ~0.75s even under heavy load, \
              and the quadratic one is ~160s)"
         );
+    }
+
+    /// A read that holds many frames is parsed in time linear in its size.
+    ///
+    /// The test above is the buffer with no terminator in it. This is the other end: a read
+    /// of blank lines, where every second byte ends a frame. The parser used to search the
+    /// rest of the buffer for each terminator spelling once per frame, and a read of blank
+    /// lines holds one spelling only, so two of the three searches read to the end every
+    /// time. It also moved the rest of the buffer down once per frame. Both costs grow with
+    /// the square of the read.
+    ///
+    /// Two reads, because the two costs are orders of magnitude apart. Measured 2026-12-22
+    /// in the dev profile on a 16-core host at load average 5:
+    ///
+    /// | Read | Now | A search per spelling per frame | The rest moved once per frame |
+    /// |---|---|---|---|
+    /// | 64 KiB | 6 ms | 36 s | 19 ms |
+    /// | 4 MiB | 0.4 s | not run (about 40 hours, by the square) | 80 s |
+    ///
+    /// **The budgets are 2 s for the 64 KiB read and 10 s for the 4 MiB one.** Each sits far
+    /// from both populations, for the reason the test above gives: a threshold near the
+    /// passing figure goes red under load over code with no defect in it. The first is 330
+    /// times the passing figure and an 18th of the failing one. The second is 25 times the
+    /// passing figure and an 8th of the failing one, and it is the read that shows the move:
+    /// at 64 KiB the move costs milliseconds either way. The code this replaced fails on the
+    /// first read and stops there.
+    ///
+    /// Proven by FAIL_TO_PASS against the search per spelling, and seeded as
+    /// `sse-consumed-bytes-dropped-per-frame` in `verify/guards/faults/sse.toml` for the move.
+    #[test]
+    fn a_read_dense_with_frame_terminators_stays_linear() {
+        for (size, budget) in [
+            (64 * 1024, std::time::Duration::from_secs(2)),
+            (MAX_PENDING_BYTES, std::time::Duration::from_secs(10)),
+        ] {
+            let read = vec![b'\n'; size];
+            let mut parser = SseParser::new();
+            let started = tokio::time::Instant::now();
+            let frames = parser.feed(&read).expect("blank lines leave no residue");
+            let elapsed = started.elapsed();
+            assert!(frames.is_empty(), "a blank line produced a frame");
+            assert_eq!(parser.pending(), 0, "an even run of blank lines left bytes");
+            assert!(
+                elapsed < budget,
+                "one {size}-byte read of blank lines took {elapsed:?}, over the {budget:?} \
+                 budget; parsing a read that holds many frames is quadratic again"
+            );
+        }
     }
 
     /// All three blank-line spellings terminate a frame, because a proxy may rewrite

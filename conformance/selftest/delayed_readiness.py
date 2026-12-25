@@ -147,6 +147,33 @@ def check_deferred_measurement(results: Results) -> None:
     )
 
 
+def check_recipe_without_packages(results: Results) -> None:
+    """The recipe generator imports under an interpreter that has no third-party package.
+
+    `crates/microvms-core/tests/delayed_readiness.rs` runs this program under the first
+    `python3` on PATH, which may have no AWS SDK. `-S` leaves site-packages off the
+    child's path, so the child has the standard library alone on every machine,
+    whatever this interpreter has installed.
+    """
+    program = (
+        "import sys; sys.path.insert(0, sys.argv[1]); "
+        "from lanes.delayed_readiness import delayed_recipe; "
+        "sys.stdout.write(delayed_recipe())"
+    )
+    child = subprocess.run(
+        [sys.executable, "-I", "-S", "-B", "-c", program, str(REPO / "conformance")],
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+    results.check(
+        "delayed readiness recipe generator imports with the standard library alone",
+        child.returncode == 0 and child.stdout == delayed_recipe(),
+        child.stderr.strip().rpartition("\n")[2],
+    )
+
+
 def check_changed_shared_port(results: Results) -> None:
     probe = Results(probe=True)
     with (

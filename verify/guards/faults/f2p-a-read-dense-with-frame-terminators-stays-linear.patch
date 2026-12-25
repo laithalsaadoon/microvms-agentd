@@ -1,0 +1,88 @@
+diff --git a/crates/microvms-app/src/session/sse.rs b/crates/microvms-app/src/session/sse.rs
+index f6b4c84..51e8ecd 100644
+--- a/crates/microvms-app/src/session/sse.rs
++++ b/crates/microvms-app/src/session/sse.rs
+@@ -94,26 +94,24 @@ impl SseParser {
+     pub fn feed(&mut self, chunk: &[u8]) -> Result<Vec<Frame>, Error> {
+         self.buffer.extend_from_slice(chunk);
+         let mut frames = Vec::new();
+-        // Where the next frame starts. Frames are parsed where they lie, and the bytes they
+-        // took are dropped once, after the last one. Dropping them frame by frame moved the
+-        // rest of the buffer once per frame, which is quadratic in a read that carries many
+-        // small frames.
+-        let mut start = 0;
+-        // Back up by one byte less than the longest terminator, because a terminator
+-        // straddling a chunk boundary has its first bytes inside the already-scanned
+-        // region. Backing up to zero instead is what made this quadratic.
+-        let mut from = self.scanned.saturating_sub(MAX_TERMINATOR_LEN - 1);
+-        while let Some((body, consumed)) = find_frame_end(&self.buffer[start..], from) {
+-            if let Some(frame) = parse_frame(&self.buffer[start..start + body]) {
++        loop {
++            // Back up by one byte less than the longest terminator, because a terminator
++            // straddling a chunk boundary has its first bytes inside the already-scanned
++            // region. Backing up to zero instead is what made this quadratic.
++            let from = self.scanned.saturating_sub(MAX_TERMINATOR_LEN - 1);
++            let Some((body, consumed)) = find_frame_end(&self.buffer, from) else {
++                self.scanned = self.buffer.len();
++                break;
++            };
++            let raw = self.buffer[..body].to_vec();
++            self.buffer.drain(..consumed);
++            // Nothing past the terminator has been looked at yet — the search stopped at
++            // the first match — so the next pass starts over on what is left.
++            self.scanned = 0;
++            if let Some(frame) = parse_frame(&raw) {
+                 frames.push(frame);
+             }
+-            start += consumed;
+-            // Nothing past the terminator has been looked at yet (the search stopped at the
+-            // first match), so the next search starts where the next frame does.
+-            from = 0;
+         }
+-        self.buffer.drain(..start);
+-        self.scanned = self.buffer.len();
+ 
+         if self.buffer.len() > MAX_PENDING_BYTES {
+             let held = self.buffer.len();
+@@ -149,24 +147,25 @@ impl SseParser {
+ /// line endings, and picking one spelling would work right up until it did not.
+ fn find_frame_end(buffer: &[u8], from: usize) -> Option<(usize, usize)> {
+     let tail = buffer.get(from..)?;
+-    // One pass, stopping at the first position where a terminator starts. A search per
+-    // spelling read to the end of the buffer for each spelling that was absent, and did so
+-    // again for every frame, which is quadratic in a read that carries many frames. The
+-    // earliest start still wins: a `\n\n` begins only at a `\n`, and at a `\r` the next byte
+-    // tells `\r\n\r\n` from `\r\r`, so at most one spelling starts at any position and the
+-    // first hit has no tie to break.
+-    for (idx, byte) in tail.iter().enumerate() {
+-        let rest = &tail[idx..];
+-        let width = match byte {
+-            b'\n' if rest.starts_with(b"\n\n") => 2,
+-            b'\r' if rest.starts_with(b"\r\n\r\n") => 4,
+-            b'\r' if rest.starts_with(b"\r\r") => 2,
+-            _ => continue,
++    let mut earliest: Option<(usize, usize)> = None;
++    for terminator in [
++        b"\r\n\r\n".as_slice(),
++        b"\n\n".as_slice(),
++        b"\r\r".as_slice(),
++    ] {
++        let Some(idx) = find(tail, terminator) else {
++            continue;
+         };
+-        let start = from + idx;
+-        return Some((start, start + width));
++        let idx = from + idx;
++        // A shorter terminator can be found at a lower index inside a longer one
++        // (`\n\n` sits at index+1 of `\r\n\r\n`), so the earliest start wins and ties
++        // break toward the longer match.
++        if earliest.is_none_or(|(start, _)| idx < start) {
++            earliest = Some((idx, terminator.len()));
++        }
+     }
+-    None
++    let (start, width) = earliest?;
++    Some((start, start + width))
+ }
+ 
+ fn find(haystack: &[u8], needle: &[u8]) -> Option<usize> {

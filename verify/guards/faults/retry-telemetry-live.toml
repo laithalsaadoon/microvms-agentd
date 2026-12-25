@@ -103,3 +103,33 @@ transform = { file = "conformance/lanes/retry_telemetry.py", replace = 'coded = 
 id = "retry-live-detail-malformed"
 message = "FAIL  retry telemetry builds a failing check's detail from a malformed report"
 transform = { file = "conformance/lanes/retry_telemetry.py", replace = 'details = details if isinstance(details, dict) else {}', with = 'details = details or {}' }
+
+[[family.fault]]
+id = "retry-live-detail-http-status"
+message = "FAIL  retry telemetry names a failing check's rejected launches by HTTP status"
+transform = { file = "conformance/lanes/retry_telemetry.py", replace = '"httpStatus": http_status(row.get("httpStatus")),', with = '"httpStatus": "unknown",' }
+
+[[family.fault]]
+id = "retry-live-detail-http-status-shape"
+message = "FAIL  retry telemetry keeps a malformed HTTP status out of a failing check's detail"
+transform = { file = "conformance/lanes/retry_telemetry.py", replace = 'known = type(value) is int and value in HTTP_STATUSES', with = 'known = value is not None' }
+
+[[family.fault]]
+id = "retry-live-python-http-status-message"
+message = "FAIL  retry python driver reports a rejection's HTTP status and no other part of its message"
+transform = { file = "conformance/drivers/retry.py", replace = '"httpStatus": http_status(error),', with = '"httpStatus": str(error),' }
+
+[[family.fault]]
+id = "retry-live-python-http-status-anchor"
+message = "FAIL  retry python driver reports a rejection's HTTP status and no other part of its message"
+transform = { file = "conformance/drivers/retry.py", replace = 'HTTP_STATUS.match(str(error))', with = 'HTTP_STATUS.search(str(error))' }
+
+[[family.fault]]
+id = "retry-live-node-http-status-message"
+message = "FAIL  retry node driver reports a rejection's HTTP status and no other part of its message"
+transform = { file = "conformance/drivers/retry.mjs", replace = 'httpStatus: httpStatusOf(error),', with = 'httpStatus: error.message,' }
+
+[[family.fault]]
+id = "retry-live-node-http-status-anchor"
+message = "FAIL  retry node driver reports a rejection's HTTP status and no other part of its message"
+transform = { file = "conformance/drivers/retry.mjs", replace = '/^RunMicrovm failed with HTTP', with = '/RunMicrovm failed with HTTP' }

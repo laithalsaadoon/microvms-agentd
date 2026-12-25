@@ -31,6 +31,7 @@ from selftest.delayed_readiness import (
     check_changed_shared_port,
     check_deferred_measurement,
     check_delayed_readiness,
+    check_recipe_without_packages,
 )
 from selftest.ensure_image import check_ensure_image_section
 from selftest.harness import check_run_section
@@ -87,6 +88,7 @@ def self_test() -> int:
         check_delayed_readiness(results)
         check_deferred_measurement(results)
         check_changed_shared_port(results)
+        check_recipe_without_packages(results)
         check_wrapped_user(results)
         check_platform_measurements(results)
         check_poweroff_lane(results)

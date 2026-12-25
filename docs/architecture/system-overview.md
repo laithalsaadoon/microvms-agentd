@@ -17,7 +17,7 @@ Each interface adapts that shared behavior to its caller: the CLI parses command
 For automation, `microvm manifest` derives command and option descriptions from the parser; streaming execution describes its stdout as newline-delimited events followed by the final envelope. `crates/microvms-cli/src/manifest.rs:51` `crates/microvms-cli/src/manifest.rs:58`
 The daemon builds its router at startup and runs it on a current-thread Tokio runtime, keeping the guest entry point separate from the host applications' runtimes. `crates/agentd/src/main.rs:38` `crates/agentd/src/main.rs:97`
 
-The architecture supports tests that replace the application's ports with shared test doubles, while production construction remains in core's prelude. `crates/microvms-app/src/lib.rs:34` `crates/microvms-core/src/prelude.rs:136`
+The architecture supports tests that replace the application's ports with shared test doubles, while production construction remains in core's prelude. `crates/microvms-app/src/lib.rs:36` `crates/microvms-core/src/prelude.rs:136`
 The workspace also contains `agentd-model` for state exploration and `model-conformance` for comparisons with the implementation; dependency-direction tests assert the allowed package relationships so these verification layers do not redefine the production architecture. `crates/model/Cargo.toml:7` `crates/model-conformance/Cargo.toml:8` `crates/microvms-cli/tests/dependency_direction.rs:25`
 
 ## Stack

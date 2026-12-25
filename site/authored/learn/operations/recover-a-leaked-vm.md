@@ -37,7 +37,7 @@ Run `ls` before anything else touches the account after an interruption. A `leak
 microvm history <microvm-id-or-name>
 ```
 
-`history` prints what was asked of one MicroVM and what the platform reported back, from the local per-VM history appended by `run`, `exec`, `suspend`, `resume`, and `terminate`. The record survives terminate on purpose, because a caller attesting over a run needs it precisely after the VM is gone. It shows what the daemon and the control plane reported, never what a process inside the guest did between execs.
+`history` prints what was asked of one MicroVM and what the platform reported back, from the local per-VM history appended by `run`, `quickstart`, `agent-up`, `exec`, `agent-prompt`, `suspend`, `resume`, and `terminate`. `run`, `resume`, and `health` also append each lifecycle hook the daemon reports it observed. The record survives terminate on purpose, because a caller attesting over a run needs it precisely after the VM is gone. It shows what the daemon and the control plane reported, never what a process inside the guest did between execs.
 
 ## 3. Terminate by id
 

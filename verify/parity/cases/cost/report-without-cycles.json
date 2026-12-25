@@ -55,7 +55,7 @@
     "label": "run",
     "rates": {
       "region": "us-east-1",
-      "retrieved": "2026-08-07",
+      "retrieved": "2026-12-22",
       "sourceUrl": "https://aws.amazon.com/lambda/pricing/"
     },
     "size": {

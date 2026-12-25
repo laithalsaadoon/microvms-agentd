@@ -1004,7 +1004,8 @@ impl ControlPlane {
         };
         let call = Call::post_json("CreateMicrovmAuthToken", paths::auth_token(id), &wire)?;
         let reply = self.send(call).await?;
-        let minted: ops::CreateAuthTokenResponseWire = reply.json("CreateMicrovmAuthToken")?;
+        let minted: ops::CreateAuthTokenResponseWire =
+            reply.json_credential("CreateMicrovmAuthToken")?;
         ProxyToken::from_map(&minted.auth_token, self.port()).map_err(|error| reply.error(error))
     }
 
@@ -1041,7 +1042,7 @@ impl ControlPlane {
         )?;
         let reply = self.send(call).await?;
         let minted: ops::CreateShellAuthTokenResponseWire =
-            reply.json("CreateMicrovmShellAuthToken")?;
+            reply.json_credential("CreateMicrovmShellAuthToken")?;
         ProxyToken::from_operation_map(
             "CreateMicrovmShellAuthToken",
             &minted.auth_token,
@@ -2121,6 +2122,64 @@ mod tests {
             .expect_err("an empty identifier is refused");
         assert_eq!(error.kind(), ErrorKind::InvalidArg);
         assert_eq!(fake.calls().len(), 0, "nothing may reach the wire");
+    }
+
+    /// A mint reply that fails to parse keeps the token out of the error: out of its text,
+    /// which the CLI prints and the bindings raise, and out of its source chain, which Python
+    /// raises as the cause and JS joins into the message. The error still names the operation
+    /// and the top-level members with their JSON types, and stays `Platform`.
+    ///
+    /// The tokens are invented: a short one, and one past the 512 characters a plain parse
+    /// failure shows of a body. The three bodies are drifted shapes that carry the token: a
+    /// string `authToken`, a renamed member, and a map with a non-string sibling.
+    #[tokio::test]
+    async fn a_mint_reply_that_fails_to_parse_keeps_the_token_out_of_the_error() {
+        let short = "FAKEtokenNOTREALeyJhbGciOiJkaXIiLCJlbmMiOiJBMjU2R0NNIn0".to_string();
+        let long = format!("FAKEjweNOTREAL{}", "Qx7".repeat(285));
+        for token in [&short, &long] {
+            let bodies = [
+                (
+                    "authToken: string",
+                    format!(r#"{{"authToken": "{token}"}}"#),
+                ),
+                (
+                    "authTokenParts: object",
+                    format!(r#"{{"authTokenParts": {{"X-aws-proxy-auth": "{token}"}}}}"#),
+                ),
+                (
+                    "authToken: object",
+                    format!(
+                        r#"{{"authToken": {{"X-aws-proxy-auth": "{token}", "X-aws-proxy-ttl": 3600}}}}"#
+                    ),
+                ),
+            ];
+            for (members, body) in bodies {
+                for operation in ["CreateMicrovmAuthToken", "CreateMicrovmShellAuthToken"] {
+                    let (plane, fake, _) = planted();
+                    fake.answer(operation, Answer::ok(body.clone()));
+                    let minted = if operation == "CreateMicrovmAuthToken" {
+                        plane.mint_auth_token("mvm-1").await
+                    } else {
+                        plane.mint_shell_auth_token("mvm-1").await
+                    };
+                    let error = minted.expect_err("the drifted shape must not parse");
+                    let mut text = error.to_string();
+                    let mut next = std::error::Error::source(&error);
+                    while let Some(source) = next {
+                        text.push_str(" | ");
+                        text.push_str(&source.to_string());
+                        next = source.source();
+                    }
+                    assert!(
+                        !text.contains(&token[..24]),
+                        "{operation} with {members} put the token in its error: {text}"
+                    );
+                    assert_eq!(error.kind(), ErrorKind::Platform, "{text}");
+                    assert!(text.contains(operation), "{text}");
+                    assert!(text.contains(members), "{text}");
+                }
+            }
+        }
     }
 
     /// A launch request's `Debug` does not print the agent token.

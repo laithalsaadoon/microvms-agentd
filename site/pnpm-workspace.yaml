@@ -23,3 +23,14 @@ overrides:
   # for css-what 8.1.0 or later itself.
   'css-select>css-what': 8.1.0
   'svgo>css-what': 8.1.0
+  # svgo 4.1.0 asks for css-select ^6.0.0, whose domutils ^3.2.2 can't reach the fix for
+  # GHSA-42h4-gpjh-8xhf, GHSA-67qx-9g9r-35qr, GHSA-5pwf-qwq7-cwxj, GHSA-f3vc-4w2g-4762,
+  # GHSA-pvqx-4ghw-x6gp and GHSA-qx47-vpjg-465w (4.1.0). Pinning domutils 4 under css-select 6
+  # isn't an option: that release's default adapter takes `isTag` from domutils, and domutils 4
+  # no longer exports it. css-select 7.0.0 asks for domutils ^4.0.2 itself. It dropped its
+  # CommonJS build and four deprecated exports, raised its Node floor to 20.19 and narrowed
+  # `:enabled` to form elements. svgo imports it as an ES module, uses only `is`, `selectAll`
+  # and `selectOne`, and passes its own adapter, whose methods css-select 7 calls by the same
+  # names. So this pins css-select under svgo to 7.0.0 rather than accepting the advisories.
+  # Drop it when svgo asks for css-select 7 or later itself.
+  'svgo>css-select': 7.0.0
