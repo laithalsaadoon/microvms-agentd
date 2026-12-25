@@ -50,4 +50,83 @@ transform = { file = "crates/microvms-app/src/session/sse.rs", replace = "      
 [[family.fault]]
 id = "sse-fuzz-straddle-missed"
 message = "BIND-22: the chunks yield each piece's frames"
-transform = { file = "crates/microvms-app/src/session/sse.rs", replace = "            let from = self.scanned.saturating_sub(MAX_TERMINATOR_LEN - 1);", with = "            let from = self.scanned;" }
+transform = { file = "crates/microvms-app/src/session/sse.rs", replace = "        self.scanned = self.buffer.len().saturating_sub(MAX_TERMINATOR_LEN - 1);", with = "        self.scanned = self.buffer.len();" }
+
+# One read that holds many frames. The consumed bytes dropped once per frame again, which moves
+# the rest of the buffer once per frame: the linear-time test's 4 MiB read takes about 80 s that
+# way against its 10 s budget, so this entry costs that much to fire. The search per spelling
+# per frame, the larger half of the same defect, is the test's FAIL_TO_PASS entry below.
+[[fault]]
+id = "sse-consumed-bytes-dropped-per-frame"
+guard = "session::sse::tests::a_read_dense_with_frame_terminators_stays_linear"
+run = ["cargo", "test", "-p", "microvms-app", "--lib", "--", "--exact", "session::sse::tests::a_read_dense_with_frame_terminators_stays_linear"]
+expect = "test-failed"
+suite = "rust"
+message = "one 4194304-byte read of blank lines took"
+transform = { file = "crates/microvms-app/src/session/sse.rs", replace = "            from = 0;\n", with = "            from = 0;\n            self.buffer.drain(..start);\n            start = 0;\n" }
+
+# FAIL_TO_PASS: fails on 5ac1000d803b with the fix taken out (tools/fail-to-pass.py).
+[[fault]]
+id = "f2p-a-read-dense-with-frame-terminators-stays-linear"
+guard = "session::sse::tests::a_read_dense_with_frame_terminators_stays_linear"
+run = ["cargo", "test", "-p", "microvms-app", "--lib", "--", "--exact", "session::sse::tests::a_read_dense_with_frame_terminators_stays_linear"]
+expect = "test-failed"
+suite = "rust"
+patch = "verify/guards/faults/f2p-a-read-dense-with-frame-terminators-stays-linear.patch"
+
+# The seven mutants of the linear scan that the public pull request's mutation job reported, two
+# missed and five timed out, each seeded as the edit cargo-mutants made.
+#
+# Backing the scan up by more than one byte less than the longest terminator yields the same
+# frames, so only the cursor shows it.
+[[family]]
+guard = "session::sse::tests::the_next_scan_starts_one_byte_less_than_the_longest_terminator_back"
+run = ["cargo", "test", "-p", "microvms-app", "--lib", "--", "--exact", "session::sse::tests::the_next_scan_starts_one_byte_less_than_the_longest_terminator_back"]
+expect = "test-failed"
+suite = "rust"
+note = "crates/microvms-app/src/session/sse.rs::the_next_scan_starts_one_byte_less_than_the_longest_terminator_back"
+
+[[family.fault]]
+id = "sse-scan-backs-up-two-bytes-more"
+message = "with 10 bytes held, the next scan starts at byte 5 and not at byte 7"
+transform = { file = "crates/microvms-app/src/session/sse.rs", replace = "        self.scanned = self.buffer.len().saturating_sub(MAX_TERMINATOR_LEN - 1);", with = "        self.scanned = self.buffer.len().saturating_sub(MAX_TERMINATOR_LEN + 1);" }
+
+[[family.fault]]
+id = "sse-scan-backs-up-one-byte-more"
+message = "with 10 bytes held, the next scan starts at byte 6 and not at byte 7"
+transform = { file = "crates/microvms-app/src/session/sse.rs", replace = "        self.scanned = self.buffer.len().saturating_sub(MAX_TERMINATOR_LEN - 1);", with = "        self.scanned = self.buffer.len().saturating_sub(MAX_TERMINATOR_LEN / 1);" }
+
+# A scan that doesn't move past the terminator it found. Without `feed`'s debug check each of
+# these never returns, in this test and in every other that completes a frame; with it, the
+# first four stop on the check and the last on the subtraction.
+[[family]]
+guard = "session::sse::tests::every_pass_of_the_scan_starts_past_the_terminator_it_found"
+run = ["cargo", "test", "-p", "microvms-app", "--lib", "--", "--exact", "session::sse::tests::every_pass_of_the_scan_starts_past_the_terminator_it_found"]
+expect = "test-failed"
+suite = "rust"
+note = "crates/microvms-app/src/session/sse.rs::every_pass_of_the_scan_starts_past_the_terminator_it_found"
+
+[[family.fault]]
+id = "sse-scan-start-multiplied"
+message = "which is not past it, so it would find the same terminator again"
+transform = { file = "crates/microvms-app/src/session/sse.rs", replace = "            start += consumed;\n", with = "            start *= consumed;\n" }
+
+[[family.fault]]
+id = "sse-frame-end-always-zero-zero"
+message = "which is not past it, so it would find the same terminator again"
+transform = { file = "crates/microvms-app/src/session/sse.rs", replace = "    let tail = buffer.get(from..)?;\n", with = "    let Some(tail) = buffer.get(from..).filter(|_| false) else {\n        return Some((0, 0));\n    };\n" }
+
+[[family.fault]]
+id = "sse-frame-end-always-one-zero"
+message = "which is not past it, so it would find the same terminator again"
+transform = { file = "crates/microvms-app/src/session/sse.rs", replace = "    let tail = buffer.get(from..)?;\n", with = "    let Some(tail) = buffer.get(from..).filter(|_| false) else {\n        return Some((1, 0));\n    };\n" }
+
+[[family.fault]]
+id = "sse-frame-end-consumed-is-a-product"
+message = "which is not past it, so it would find the same terminator again"
+transform = { file = "crates/microvms-app/src/session/sse.rs", replace = "        return Some((start, start + width));", with = "        return Some((start, start * width));" }
+
+[[family.fault]]
+id = "sse-frame-end-consumed-is-a-difference"
+message = "attempt to subtract with overflow"
+transform = { file = "crates/microvms-app/src/session/sse.rs", replace = "        return Some((start, start + width));", with = "        return Some((start, start - width));" }

@@ -114,7 +114,7 @@ HOURS_PER_MONTH = Decimal(730)
 
 # ── the pinned table, and its twin ───────────────────────────────────────────
 
-#: The pinned rates, read 2026-08-07 in us-east-1 and recorded in `docs/PLATFORM.md`
+#: The pinned rates, read 2026-12-22 in us-east-1 and recorded in `docs/PLATFORM.md`
 #: under "What actually costs money". Four appear on the Lambda pricing page as
 #: written; `storage_gb_month` is *derived*, because the API quotes snapshot storage
 #: per GB-hour and the table holds per GB-month.
@@ -127,7 +127,7 @@ HOURS_PER_MONTH = Decimal(730)
 #: below is what keeps them equal, and it runs on every invocation including
 #: `--twin-only`.
 PINNED_REGION = "us-east-1"
-PINNED_RETRIEVED = "2026-08-07"
+PINNED_RETRIEVED = "2026-12-22"
 PINNED: dict[str, Decimal] = {
     "vcpu_second": Decimal("0.0000276944"),
     "gb_second": Decimal("0.0000036667"),
@@ -213,7 +213,7 @@ def verify_twin(repo: Path) -> list[str]:
 
     for label, literal, rust in (
         ("region", PINNED_REGION, "Region::US_EAST_1"),
-        ("retrieved", PINNED_RETRIEVED, "CalendarDate::from_ymd(2026, 8, 7)"),
+        ("retrieved", PINNED_RETRIEVED, "CalendarDate::from_ymd(2026, 12, 22)"),
     ):
         if rust not in body:
             findings.append(

@@ -76,3 +76,334 @@ transform = { file = "crates/microvms-domain/src/cost.rs", replace = "        se
 id = "domain-budget-at-the-ceiling-breaches"
 message = "breached:"
 transform = { file = "crates/microvms-domain/src/cost.rs", replace = "        self.floor > self.budget.max\n", with = "        self.floor >= self.budget.max\n" }
+
+# The pinned rate table's retrieval date (#796). The table said 2026-08-07, more than its 90
+# days back, so every report carried the stale-rates warning. Each FAIL_TO_PASS entry below
+# puts that date back in `pinned_rates()`, and the test or shared case that pins the date goes
+# red: the domain's tests, each binding's smoke test, and the five cost cases on every surface.
+#
+# One changed test can't be proven that way. `the_pinned_dates_are_real_calendar_days` holds
+# the date literals the file uses to the validator, and 2026-08-07 is a real day as well, so it
+# passes with the fix taken out. Its entry is written by hand and breaks the validator instead:
+# an exclusive month range refuses December, the month the new retrieval date is in and no
+# literal the test held before was.
+
+[[fault]]
+id = "domain-calendar-day-refuses-december"
+guard = "cost::tests::the_pinned_dates_are_real_calendar_days"
+run = ["cargo", "test", "-p", "microvms-domain", "--lib", "--", "--exact", "cost::tests::the_pinned_dates_are_real_calendar_days"]
+expect = "test-failed"
+suite = "rust"
+message = "2026-12-22 should be a real day"
+note = "crates/microvms-domain/src/cost.rs::the_pinned_dates_are_real_calendar_days"
+transform = { file = "crates/microvms-domain/src/cost.rs", replace = "        if !(1..=12).contains(&month) || !(1..=31).contains(&day) || i16::try_from(year).is_err() {\n", with = "        if !(1..12).contains(&month) || !(1..=31).contains(&day) || i16::try_from(year).is_err() {\n" }
+
+# FAIL_TO_PASS: fails on b73d0e4a78da with the fix taken out (tools/fail-to-pass.py).
+[[fault]]
+id = "f2p-every-rate-byte-matches-the-python-literal"
+guard = "cost::tests::every_rate_byte_matches_the_python_literal"
+run = ["cargo", "test", "-p", "microvms-domain", "--lib", "--", "--exact", "cost::tests::every_rate_byte_matches_the_python_literal"]
+expect = "test-failed"
+suite = "rust"
+patch = "verify/guards/faults/f2p-every-rate-byte-matches-the-python-literal.patch"
+
+# FAIL_TO_PASS: fails on b73d0e4a78da with the fix taken out (tools/fail-to-pass.py).
+[[fault]]
+id = "f2p-a-rate-table-past-ninety-days-attaches-a-warning-to-the"
+guard = "cost::tests::a_rate_table_past_ninety_days_attaches_a_warning_to_the_report"
+run = ["cargo", "test", "-p", "microvms-domain", "--lib", "--", "--exact", "cost::tests::a_rate_table_past_ninety_days_attaches_a_warning_to_the_report"]
+expect = "test-failed"
+suite = "rust"
+patch = "verify/guards/faults/f2p-a-rate-table-past-ninety-days-attaches-a-warning-to-the.patch"
+
+# FAIL_TO_PASS: fails on b73d0e4a78da with the fix taken out (tools/fail-to-pass.py).
+[[fault]]
+id = "f2p-a-fresh-rate-table-is-silent-and-ninety-days-exactly-is"
+guard = "cost::tests::a_fresh_rate_table_is_silent_and_ninety_days_exactly_is_still_fresh"
+run = ["cargo", "test", "-p", "microvms-domain", "--lib", "--", "--exact", "cost::tests::a_fresh_rate_table_is_silent_and_ninety_days_exactly_is_still_fresh"]
+expect = "test-failed"
+suite = "rust"
+patch = "verify/guards/faults/f2p-a-fresh-rate-table-is-silent-and-ninety-days-exactly-is.patch"
+
+# FAIL_TO_PASS: fails on b73d0e4a78da with the fix taken out (tools/fail-to-pass.py).
+[[fault]]
+id = "f2p-every-dollar-figure-renders-as-an-estimate"
+guard = "cost::tests::every_dollar_figure_renders_as_an_estimate"
+run = ["cargo", "test", "-p", "microvms-domain", "--lib", "--", "--exact", "cost::tests::every_dollar_figure_renders_as_an_estimate"]
+expect = "test-failed"
+suite = "rust"
+patch = "verify/guards/faults/f2p-every-dollar-figure-renders-as-an-estimate.patch"
+
+# FAIL_TO_PASS: fails on b73d0e4a78da with the fix taken out (tools/fail-to-pass.py).
+[[fault]]
+id = "f2p-test-the-rate-table-has-no-constructor-taking-rates"
+guard = "bindings/microvms-py/tests/test_smoke.py::test_the_rate_table_has_no_constructor_taking_rates"
+run = [
+  ["uvx", "maturin@1.14.1", "develop", "-q", "-m", "bindings/microvms-py/Cargo.toml"],
+  ["python", "-m", "pytest", "-q", "-rA", "bindings/microvms-py/tests/test_smoke.py::test_the_rate_table_has_no_constructor_taking_rates"],
+]
+expect = "test-failed"
+suite = "bindings"
+patch = "verify/guards/faults/f2p-test-the-rate-table-has-no-constructor-taking-rates.patch"
+
+# FAIL_TO_PASS: fails on b73d0e4a78da with the fix taken out (tools/fail-to-pass.py).
+[[fault]]
+id = "f2p-the-rate-table-has-no-constructor-taking-rates"
+guard = "the rate table has no constructor taking rates"
+run = [
+  ["npx", "-y", "-p", "@napi-rs/cli@3.12.0", "napi", "build", "--manifest-path", "Cargo.toml", "--package", "microvms-js", "--platform", "--output-dir", ".", "--cwd", "bindings/microvms-js"],
+  ["node", "--test", "--test-reporter=tap", "bindings/microvms-js/__test__/smoke.mjs"],
+]
+expect = "test-failed"
+suite = "bindings"
+patch = "verify/guards/faults/f2p-the-rate-table-has-no-constructor-taking-rates.patch"
+
+# FAIL_TO_PASS: fails on b73d0e4a78da with the fix taken out (tools/fail-to-pass.py).
+[[fault]]
+id = "f2p-parity-core-cost-estimate-running-and-suspended"
+guard = "core_answers_the_shared_case_corpus"
+run = [
+  ["cargo", "build", "-p", "microvms-core", "--example", "parity-tunnel-peer"],
+  ["cargo", "test", "--config", "env.MICROVMS_PARITY_CASE.value=\"cost/estimate-running-and-suspended\"", "--config", "env.MICROVMS_PARITY_CASE.force=true", "-p", "microvms-core", "--test", "parity_cases", "--", "--exact", "core_answers_the_shared_case_corpus"],
+]
+expect = "test-failed"
+suite = "rust"
+patch = "verify/guards/faults/f2p-parity-core-cost-estimate-running-and-suspended.patch"
+
+# FAIL_TO_PASS: fails on b73d0e4a78da with the fix taken out (tools/fail-to-pass.py).
+[[fault]]
+id = "f2p-parity-cli-cost-estimate-running-and-suspended"
+guard = "the_cli_process_answers_the_shared_case_corpus"
+run = [
+  ["cargo", "build", "-p", "microvms-core", "--example", "parity-tunnel-peer"],
+  ["cargo", "test", "--config", "env.MICROVMS_PARITY_CASE.value=\"cost/estimate-running-and-suspended\"", "--config", "env.MICROVMS_PARITY_CASE.force=true", "-p", "microvms-cli", "--test", "parity_cases", "--", "--exact", "the_cli_process_answers_the_shared_case_corpus"],
+]
+expect = "test-failed"
+suite = "rust"
+patch = "verify/guards/faults/f2p-parity-cli-cost-estimate-running-and-suspended.patch"
+
+# FAIL_TO_PASS: fails on b73d0e4a78da with the fix taken out (tools/fail-to-pass.py).
+[[fault]]
+id = "f2p-parity-py-cost-estimate-running-and-suspended"
+guard = "bindings/microvms-py/tests/test_parity_cases.py::test_a_case[cost/estimate-running-and-suspended]"
+run = [
+  ["cargo", "build", "-p", "microvms-core", "--example", "parity-tunnel-peer"],
+  ["uvx", "maturin@1.14.1", "develop", "-q", "-m", "bindings/microvms-py/Cargo.toml", "--features", "parity-fixtures"],
+  ["python", "-m", "pytest", "-q", "-rA", "bindings/microvms-py/tests/test_parity_cases.py::test_a_case[cost/estimate-running-and-suspended]"],
+]
+expect = "test-failed"
+suite = "bindings"
+patch = "verify/guards/faults/f2p-parity-py-cost-estimate-running-and-suspended.patch"
+
+# FAIL_TO_PASS: fails on b73d0e4a78da with the fix taken out (tools/fail-to-pass.py).
+[[fault]]
+id = "f2p-parity-ts-cost-estimate-running-and-suspended"
+guard = "cost/estimate-running-and-suspended"
+run = [
+  ["cargo", "build", "-p", "microvms-core", "--example", "parity-tunnel-peer"],
+  ["npx", "-y", "-p", "@napi-rs/cli@3.12.0", "napi", "build", "--manifest-path", "Cargo.toml", "--package", "microvms-js", "--platform", "--output-dir", ".", "--cwd", "bindings/microvms-js", "--features", "parity-fixtures", "--dts", "parity-fixtures.d.ts"],
+  ["node", "--test", "--test-reporter=tap", "--test-name-pattern=^cost/estimate\\-running\\-and\\-suspended$", "bindings/microvms-js/__test__/parity_cases.mjs"],
+]
+expect = "test-failed"
+suite = "bindings"
+patch = "verify/guards/faults/f2p-parity-ts-cost-estimate-running-and-suspended.patch"
+
+# FAIL_TO_PASS: fails on b73d0e4a78da with the fix taken out (tools/fail-to-pass.py).
+[[fault]]
+id = "f2p-parity-core-cost-estimate-suspended-only"
+guard = "core_answers_the_shared_case_corpus"
+run = [
+  ["cargo", "build", "-p", "microvms-core", "--example", "parity-tunnel-peer"],
+  ["cargo", "test", "--config", "env.MICROVMS_PARITY_CASE.value=\"cost/estimate-suspended-only\"", "--config", "env.MICROVMS_PARITY_CASE.force=true", "-p", "microvms-core", "--test", "parity_cases", "--", "--exact", "core_answers_the_shared_case_corpus"],
+]
+expect = "test-failed"
+suite = "rust"
+patch = "verify/guards/faults/f2p-parity-core-cost-estimate-suspended-only.patch"
+
+# FAIL_TO_PASS: fails on b73d0e4a78da with the fix taken out (tools/fail-to-pass.py).
+[[fault]]
+id = "f2p-parity-cli-cost-estimate-suspended-only"
+guard = "the_cli_process_answers_the_shared_case_corpus"
+run = [
+  ["cargo", "build", "-p", "microvms-core", "--example", "parity-tunnel-peer"],
+  ["cargo", "test", "--config", "env.MICROVMS_PARITY_CASE.value=\"cost/estimate-suspended-only\"", "--config", "env.MICROVMS_PARITY_CASE.force=true", "-p", "microvms-cli", "--test", "parity_cases", "--", "--exact", "the_cli_process_answers_the_shared_case_corpus"],
+]
+expect = "test-failed"
+suite = "rust"
+patch = "verify/guards/faults/f2p-parity-cli-cost-estimate-suspended-only.patch"
+
+# FAIL_TO_PASS: fails on b73d0e4a78da with the fix taken out (tools/fail-to-pass.py).
+[[fault]]
+id = "f2p-parity-py-cost-estimate-suspended-only"
+guard = "bindings/microvms-py/tests/test_parity_cases.py::test_a_case[cost/estimate-suspended-only]"
+run = [
+  ["cargo", "build", "-p", "microvms-core", "--example", "parity-tunnel-peer"],
+  ["uvx", "maturin@1.14.1", "develop", "-q", "-m", "bindings/microvms-py/Cargo.toml", "--features", "parity-fixtures"],
+  ["python", "-m", "pytest", "-q", "-rA", "bindings/microvms-py/tests/test_parity_cases.py::test_a_case[cost/estimate-suspended-only]"],
+]
+expect = "test-failed"
+suite = "bindings"
+patch = "verify/guards/faults/f2p-parity-py-cost-estimate-suspended-only.patch"
+
+# FAIL_TO_PASS: fails on b73d0e4a78da with the fix taken out (tools/fail-to-pass.py).
+[[fault]]
+id = "f2p-parity-ts-cost-estimate-suspended-only"
+guard = "cost/estimate-suspended-only"
+run = [
+  ["cargo", "build", "-p", "microvms-core", "--example", "parity-tunnel-peer"],
+  ["npx", "-y", "-p", "@napi-rs/cli@3.12.0", "napi", "build", "--manifest-path", "Cargo.toml", "--package", "microvms-js", "--platform", "--output-dir", ".", "--cwd", "bindings/microvms-js", "--features", "parity-fixtures", "--dts", "parity-fixtures.d.ts"],
+  ["node", "--test", "--test-reporter=tap", "--test-name-pattern=^cost/estimate\\-suspended\\-only$", "bindings/microvms-js/__test__/parity_cases.mjs"],
+]
+expect = "test-failed"
+suite = "bindings"
+patch = "verify/guards/faults/f2p-parity-ts-cost-estimate-suspended-only.patch"
+
+# FAIL_TO_PASS: fails on b73d0e4a78da with the fix taken out (tools/fail-to-pass.py).
+[[fault]]
+id = "f2p-parity-core-cost-estimate-with-running-time"
+guard = "core_answers_the_shared_case_corpus"
+run = [
+  ["cargo", "build", "-p", "microvms-core", "--example", "parity-tunnel-peer"],
+  ["cargo", "test", "--config", "env.MICROVMS_PARITY_CASE.value=\"cost/estimate-with-running-time\"", "--config", "env.MICROVMS_PARITY_CASE.force=true", "-p", "microvms-core", "--test", "parity_cases", "--", "--exact", "core_answers_the_shared_case_corpus"],
+]
+expect = "test-failed"
+suite = "rust"
+patch = "verify/guards/faults/f2p-parity-core-cost-estimate-with-running-time.patch"
+
+# FAIL_TO_PASS: fails on b73d0e4a78da with the fix taken out (tools/fail-to-pass.py).
+[[fault]]
+id = "f2p-parity-cli-cost-estimate-with-running-time"
+guard = "the_cli_process_answers_the_shared_case_corpus"
+run = [
+  ["cargo", "build", "-p", "microvms-core", "--example", "parity-tunnel-peer"],
+  ["cargo", "test", "--config", "env.MICROVMS_PARITY_CASE.value=\"cost/estimate-with-running-time\"", "--config", "env.MICROVMS_PARITY_CASE.force=true", "-p", "microvms-cli", "--test", "parity_cases", "--", "--exact", "the_cli_process_answers_the_shared_case_corpus"],
+]
+expect = "test-failed"
+suite = "rust"
+patch = "verify/guards/faults/f2p-parity-cli-cost-estimate-with-running-time.patch"
+
+# FAIL_TO_PASS: fails on b73d0e4a78da with the fix taken out (tools/fail-to-pass.py).
+[[fault]]
+id = "f2p-parity-py-cost-estimate-with-running-time"
+guard = "bindings/microvms-py/tests/test_parity_cases.py::test_a_case[cost/estimate-with-running-time]"
+run = [
+  ["cargo", "build", "-p", "microvms-core", "--example", "parity-tunnel-peer"],
+  ["uvx", "maturin@1.14.1", "develop", "-q", "-m", "bindings/microvms-py/Cargo.toml", "--features", "parity-fixtures"],
+  ["python", "-m", "pytest", "-q", "-rA", "bindings/microvms-py/tests/test_parity_cases.py::test_a_case[cost/estimate-with-running-time]"],
+]
+expect = "test-failed"
+suite = "bindings"
+patch = "verify/guards/faults/f2p-parity-py-cost-estimate-with-running-time.patch"
+
+# FAIL_TO_PASS: fails on b73d0e4a78da with the fix taken out (tools/fail-to-pass.py).
+[[fault]]
+id = "f2p-parity-ts-cost-estimate-with-running-time"
+guard = "cost/estimate-with-running-time"
+run = [
+  ["cargo", "build", "-p", "microvms-core", "--example", "parity-tunnel-peer"],
+  ["npx", "-y", "-p", "@napi-rs/cli@3.12.0", "napi", "build", "--manifest-path", "Cargo.toml", "--package", "microvms-js", "--platform", "--output-dir", ".", "--cwd", "bindings/microvms-js", "--features", "parity-fixtures", "--dts", "parity-fixtures.d.ts"],
+  ["node", "--test", "--test-reporter=tap", "--test-name-pattern=^cost/estimate\\-with\\-running\\-time$", "bindings/microvms-js/__test__/parity_cases.mjs"],
+]
+expect = "test-failed"
+suite = "bindings"
+patch = "verify/guards/faults/f2p-parity-ts-cost-estimate-with-running-time.patch"
+
+# FAIL_TO_PASS: fails on b73d0e4a78da with the fix taken out (tools/fail-to-pass.py).
+[[fault]]
+id = "f2p-parity-core-cost-estimate-without-cycles"
+guard = "core_answers_the_shared_case_corpus"
+run = [
+  ["cargo", "build", "-p", "microvms-core", "--example", "parity-tunnel-peer"],
+  ["cargo", "test", "--config", "env.MICROVMS_PARITY_CASE.value=\"cost/estimate-without-cycles\"", "--config", "env.MICROVMS_PARITY_CASE.force=true", "-p", "microvms-core", "--test", "parity_cases", "--", "--exact", "core_answers_the_shared_case_corpus"],
+]
+expect = "test-failed"
+suite = "rust"
+patch = "verify/guards/faults/f2p-parity-core-cost-estimate-without-cycles.patch"
+
+# FAIL_TO_PASS: fails on b73d0e4a78da with the fix taken out (tools/fail-to-pass.py).
+[[fault]]
+id = "f2p-parity-cli-cost-estimate-without-cycles"
+guard = "the_cli_process_answers_the_shared_case_corpus"
+run = [
+  ["cargo", "build", "-p", "microvms-core", "--example", "parity-tunnel-peer"],
+  ["cargo", "test", "--config", "env.MICROVMS_PARITY_CASE.value=\"cost/estimate-without-cycles\"", "--config", "env.MICROVMS_PARITY_CASE.force=true", "-p", "microvms-cli", "--test", "parity_cases", "--", "--exact", "the_cli_process_answers_the_shared_case_corpus"],
+]
+expect = "test-failed"
+suite = "rust"
+patch = "verify/guards/faults/f2p-parity-cli-cost-estimate-without-cycles.patch"
+
+# FAIL_TO_PASS: fails on b73d0e4a78da with the fix taken out (tools/fail-to-pass.py).
+[[fault]]
+id = "f2p-parity-py-cost-estimate-without-cycles"
+guard = "bindings/microvms-py/tests/test_parity_cases.py::test_a_case[cost/estimate-without-cycles]"
+run = [
+  ["cargo", "build", "-p", "microvms-core", "--example", "parity-tunnel-peer"],
+  ["uvx", "maturin@1.14.1", "develop", "-q", "-m", "bindings/microvms-py/Cargo.toml", "--features", "parity-fixtures"],
+  ["python", "-m", "pytest", "-q", "-rA", "bindings/microvms-py/tests/test_parity_cases.py::test_a_case[cost/estimate-without-cycles]"],
+]
+expect = "test-failed"
+suite = "bindings"
+patch = "verify/guards/faults/f2p-parity-py-cost-estimate-without-cycles.patch"
+
+# FAIL_TO_PASS: fails on b73d0e4a78da with the fix taken out (tools/fail-to-pass.py).
+[[fault]]
+id = "f2p-parity-ts-cost-estimate-without-cycles"
+guard = "cost/estimate-without-cycles"
+run = [
+  ["cargo", "build", "-p", "microvms-core", "--example", "parity-tunnel-peer"],
+  ["npx", "-y", "-p", "@napi-rs/cli@3.12.0", "napi", "build", "--manifest-path", "Cargo.toml", "--package", "microvms-js", "--platform", "--output-dir", ".", "--cwd", "bindings/microvms-js", "--features", "parity-fixtures", "--dts", "parity-fixtures.d.ts"],
+  ["node", "--test", "--test-reporter=tap", "--test-name-pattern=^cost/estimate\\-without\\-cycles$", "bindings/microvms-js/__test__/parity_cases.mjs"],
+]
+expect = "test-failed"
+suite = "bindings"
+patch = "verify/guards/faults/f2p-parity-ts-cost-estimate-without-cycles.patch"
+
+# FAIL_TO_PASS: fails on b73d0e4a78da with the fix taken out (tools/fail-to-pass.py).
+[[fault]]
+id = "f2p-parity-core-cost-report-without-cycles"
+guard = "core_answers_the_shared_case_corpus"
+run = [
+  ["cargo", "build", "-p", "microvms-core", "--example", "parity-tunnel-peer"],
+  ["cargo", "test", "--config", "env.MICROVMS_PARITY_CASE.value=\"cost/report-without-cycles\"", "--config", "env.MICROVMS_PARITY_CASE.force=true", "-p", "microvms-core", "--test", "parity_cases", "--", "--exact", "core_answers_the_shared_case_corpus"],
+]
+expect = "test-failed"
+suite = "rust"
+patch = "verify/guards/faults/f2p-parity-core-cost-report-without-cycles.patch"
+
+# FAIL_TO_PASS: fails on b73d0e4a78da with the fix taken out (tools/fail-to-pass.py).
+[[fault]]
+id = "f2p-parity-cli-cost-report-without-cycles"
+guard = "the_cli_process_answers_the_shared_case_corpus"
+run = [
+  ["cargo", "build", "-p", "microvms-core", "--example", "parity-tunnel-peer"],
+  ["cargo", "test", "--config", "env.MICROVMS_PARITY_CASE.value=\"cost/report-without-cycles\"", "--config", "env.MICROVMS_PARITY_CASE.force=true", "-p", "microvms-cli", "--test", "parity_cases", "--", "--exact", "the_cli_process_answers_the_shared_case_corpus"],
+]
+expect = "test-failed"
+suite = "rust"
+patch = "verify/guards/faults/f2p-parity-cli-cost-report-without-cycles.patch"
+
+# FAIL_TO_PASS: fails on b73d0e4a78da with the fix taken out (tools/fail-to-pass.py).
+[[fault]]
+id = "f2p-parity-py-cost-report-without-cycles"
+guard = "bindings/microvms-py/tests/test_parity_cases.py::test_a_case[cost/report-without-cycles]"
+run = [
+  ["cargo", "build", "-p", "microvms-core", "--example", "parity-tunnel-peer"],
+  ["uvx", "maturin@1.14.1", "develop", "-q", "-m", "bindings/microvms-py/Cargo.toml", "--features", "parity-fixtures"],
+  ["python", "-m", "pytest", "-q", "-rA", "bindings/microvms-py/tests/test_parity_cases.py::test_a_case[cost/report-without-cycles]"],
+]
+expect = "test-failed"
+suite = "bindings"
+patch = "verify/guards/faults/f2p-parity-py-cost-report-without-cycles.patch"
+
+# FAIL_TO_PASS: fails on b73d0e4a78da with the fix taken out (tools/fail-to-pass.py).
+[[fault]]
+id = "f2p-parity-ts-cost-report-without-cycles"
+guard = "cost/report-without-cycles"
+run = [
+  ["cargo", "build", "-p", "microvms-core", "--example", "parity-tunnel-peer"],
+  ["npx", "-y", "-p", "@napi-rs/cli@3.12.0", "napi", "build", "--manifest-path", "Cargo.toml", "--package", "microvms-js", "--platform", "--output-dir", ".", "--cwd", "bindings/microvms-js", "--features", "parity-fixtures", "--dts", "parity-fixtures.d.ts"],
+  ["node", "--test", "--test-reporter=tap", "--test-name-pattern=^cost/report\\-without\\-cycles$", "bindings/microvms-js/__test__/parity_cases.mjs"],
+]
+expect = "test-failed"
+suite = "bindings"
+patch = "verify/guards/faults/f2p-parity-ts-cost-report-without-cycles.patch"

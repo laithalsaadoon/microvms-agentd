@@ -37,6 +37,10 @@ BASELINE_SECONDS = 60
 # The Node driver reads a rejection's code from `error.cause.message`, so the key alone
 # doesn't make the value a code. Only this shape reaches the log.
 CODE_SHAPE = re.compile(r"ERR_[A-Z0-9_]{1,60}")
+# This log is public. The drivers read a rejection's HTTP status from the client's message,
+# whose next words quote the service and can name an account, an ARN or a request. So the
+# status travels as a number, and only a number in this range reaches the log.
+HTTP_STATUSES = range(100, 600)
 
 
 def finite(value: Any) -> bool:
@@ -156,6 +160,12 @@ def typed(value: Any, *kinds: type) -> Any:
     return f"<{type(value).__name__}>"
 
 
+def http_status(value: Any) -> Any:
+    """`value` when it's an HTTP status, else the word `unknown`."""
+    known = type(value) is int and value in HTTP_STATUSES
+    return value if known else "unknown"
+
+
 def rejected_detail(report: Any, policy_index: int) -> str:
     """One phase's rejected launches, for the detail of a check that failed.
 
@@ -163,6 +173,9 @@ def rejected_detail(report: Any, policy_index: int) -> str:
     message out of their report and `run_driver` keeps their raw output out of the log,
     so a string passes through here only when it has a code's shape. An absent field
     prints as None, and nothing raises: a malformed report still gets its verdicts.
+    `httpStatus` is the failure reply's status, which the drivers read from the opening
+    words of the client's message: `unknown` when the message doesn't open with one (a
+    reply the client couldn't decode, a failure before any reply) and for any other value.
     """
     phases = report.get("phases") if isinstance(report, dict) else None
     in_range = isinstance(phases, list) and 0 <= policy_index < len(phases)
@@ -185,6 +198,7 @@ def rejected_detail(report: Any, policy_index: int) -> str:
                 "throttled": typed(details.get("throttled"), bool),
                 "attemptCount": typed(details.get("attemptCount"), int),
                 "backoffSeconds": typed(details.get("backoffSeconds"), int, float),
+                "httpStatus": http_status(row.get("httpStatus")),
             }
         )
     accepted = sum(row.get("accepted") is True for row in rows)

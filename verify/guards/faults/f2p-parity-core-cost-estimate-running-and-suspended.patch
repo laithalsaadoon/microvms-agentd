@@ -1,0 +1,48 @@
+diff --git a/bindings/microvms-js/src/cost.rs b/bindings/microvms-js/src/cost.rs
+index 0ce235f8..1784d01e 100644
+--- a/bindings/microvms-js/src/cost.rs
++++ b/bindings/microvms-js/src/cost.rs
+@@ -470,7 +470,7 @@ pub struct RateTable {
+ 
+ #[napi]
+ impl RateTable {
+-    /// us-east-1, read 2026-12-22, as recorded in `docs/PLATFORM.md`.
++    /// us-east-1, read 2026-08-07, as recorded in `docs/PLATFORM.md`.
+     ///
+     /// There is deliberately no constructor taking rates. The core's table has private rate
+     /// fields and exactly two doors — this one and `from_catalog`, which refuses a catalog
+diff --git a/bindings/microvms-py/src/cost.rs b/bindings/microvms-py/src/cost.rs
+index 5de07126..988aa67c 100644
+--- a/bindings/microvms-py/src/cost.rs
++++ b/bindings/microvms-py/src/cost.rs
+@@ -564,7 +564,7 @@ pub struct PyRateTable {
+ 
+ #[pymethods]
+ impl PyRateTable {
+-    /// us-east-1, read 2026-12-22, as recorded in `docs/PLATFORM.md`.
++    /// us-east-1, read 2026-08-07, as recorded in `docs/PLATFORM.md`.
+     ///
+     /// There is deliberately no constructor taking rates. The core's `RateTable` has
+     /// private rate fields and exactly two doors — this one and `from_catalog`, which
+diff --git a/crates/microvms-domain/src/cost.rs b/crates/microvms-domain/src/cost.rs
+index 4dc1d482..edd3a2fa 100644
+--- a/crates/microvms-domain/src/cost.rs
++++ b/crates/microvms-domain/src/cost.rs
+@@ -985,7 +985,7 @@ impl RateTable {
+     }
+ }
+ 
+-/// Read 2026-12-22, us-east-1, and recorded in `docs/PLATFORM.md` under "What
++/// Read 2026-08-07, us-east-1, and recorded in `docs/PLATFORM.md` under "What
+ /// actually costs money".
+ ///
+ /// Four rates appear on the Lambda pricing page as written; `storage_gb_month` is
+@@ -1008,7 +1008,7 @@ pub fn pinned_rates() -> RateTable {
+     RateTable {
+         region: Region::US_EAST_1,
+         source_url: "https://aws.amazon.com/lambda/pricing/".to_string(),
+-        retrieved: CalendarDate::from_ymd(2026, 12, 22),
++        retrieved: CalendarDate::from_ymd(2026, 8, 7),
+         vcpu_second: dec!(0.0000276944),
+         gb_second: dec!(0.0000036667),
+         // $0.0001111111 per GB-hour x 730 hours. Was 0.08 — a plausible-looking

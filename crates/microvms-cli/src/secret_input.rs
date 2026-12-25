@@ -30,6 +30,7 @@ pub(crate) fn prepare(
         Command::Exec(args) => vec![token_input(&mut args.attach)],
         Command::Wait(args) => vec![token_input(&mut args.attach)],
         Command::Health(args) => vec![token_input(&mut args.attach)],
+        Command::Discovery(args) => vec![token_input(&mut args.attach)],
         Command::Keepalive(args) => vec![token_input(&mut args.attach)],
         Command::Ack(args) => vec![token_input(&mut args.attach)],
         Command::Kill(args) => vec![token_input(&mut args.attach)],
@@ -105,17 +106,16 @@ fn read_secret(path: &Path, stdin: &mut impl Read, flag: &str) -> Result<String,
 mod tests {
     use super::*;
     use crate::cli::Cli;
-    use clap::Parser;
+    use clap::{CommandFactory, Parser};
     use std::io::Write;
 
-    #[test]
-    fn every_attached_command_refuses_an_unreadable_token_file() {
-        let directory = tempfile::tempdir().unwrap();
-        let missing = directory.path().join("missing-token");
-        for arguments in [
+    /// One invocation of each command that takes the agent token, without its address flags.
+    fn attached_commands() -> Vec<Vec<&'static str>> {
+        vec![
             vec!["exec", "true"],
             vec!["wait"],
             vec!["health"],
+            vec!["discovery"],
             vec!["keepalive"],
             vec!["ack", "exec-example"],
             vec!["kill", "exec-example"],
@@ -129,7 +129,33 @@ mod tests {
             vec!["agent-prompt", "task"],
             vec!["tunnel", "5432"],
             vec!["attach", "--name", "example"],
-        ] {
+        ]
+    }
+
+    #[test]
+    fn every_attached_command_refuses_an_unreadable_token_file() {
+        // The list is every command whose parser takes the flag, so a command that gains it
+        // fails here until it has a row, and then below until `prepare` reads its file.
+        let mut listed: Vec<String> = attached_commands()
+            .iter()
+            .map(|arguments| arguments[0].to_owned())
+            .collect();
+        listed.sort();
+        let mut parsed: Vec<String> = Cli::command()
+            .get_subcommands()
+            .filter(|command| {
+                command
+                    .get_arguments()
+                    .any(|argument| argument.get_long() == Some("agent-token-file"))
+            })
+            .map(|command| command.get_name().to_owned())
+            .collect();
+        parsed.sort();
+        assert_eq!(listed, parsed);
+
+        let directory = tempfile::tempdir().unwrap();
+        let missing = directory.path().join("missing-token");
+        for arguments in attached_commands() {
             let name = arguments[0];
             let mut argv = vec!["microvm"];
             argv.extend(arguments);
@@ -158,6 +184,37 @@ mod tests {
             );
             assert_eq!(stdin, b"untouched", "{name}");
             assert!(warnings.is_empty(), "{name}: {warnings:?}");
+        }
+    }
+
+    #[test]
+    fn every_attached_command_warns_on_a_literal_token() {
+        for arguments in attached_commands() {
+            let name = arguments[0];
+            let mut argv = vec!["microvm"];
+            argv.extend(arguments);
+            argv.extend([
+                "--endpoint",
+                "https://example.invalid",
+                "--microvm-id",
+                "mvm-example",
+                "--agent-token",
+                "example-token",
+            ]);
+            let mut command = Cli::try_parse_from(argv).unwrap().command;
+            let mut stdin = &b"untouched"[..];
+            let mut warnings = Vec::new();
+            prepare(&mut command, &mut stdin, |warning| {
+                warnings.push(warning.to_owned())
+            })
+            .expect(name);
+            assert_eq!(warnings.len(), 1, "{name}: {warnings:?}");
+            assert!(
+                warnings[0].contains("--agent-token supplies a secret on the command line"),
+                "{name}: {warnings:?}"
+            );
+            assert!(!warnings[0].contains("example-token"), "{name}");
+            assert_eq!(stdin, b"untouched", "{name}");
         }
     }
 

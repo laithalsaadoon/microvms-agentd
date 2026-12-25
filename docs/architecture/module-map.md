@@ -45,7 +45,7 @@ The domain layer owns the values and rules shared by client surfaces: sizing, co
 
 ## microvms-app
 
-The application layer owns the control-plane client, sandbox lifecycle, in-VM sessions, image preparation, and coding-agent recipes. `crates/microvms-app/src/lib.rs:2-5` It declares the ports used for transport, local storage, time, entropy, provisioning, and other external effects; production implementations come from the edges layer. `crates/microvms-app/src/lib.rs:6-12` `crates/microvms-app/src/lib.rs:29-34`
+The application layer owns the control-plane client, sandbox lifecycle, in-VM sessions, image preparation, and coding-agent recipes. `crates/microvms-app/src/lib.rs:2-5` It declares the ports used for transport, local storage, time, entropy, provisioning, and other external effects; production implementations come from the edges layer. `crates/microvms-app/src/lib.rs:6-14` `crates/microvms-app/src/lib.rs:31-36`
 
 - `crates/microvms-app/src/control/mod.rs:2`
 - `crates/microvms-app/src/agents/mod.rs:2`
@@ -147,6 +147,8 @@ The portable model crate expresses daemon and client behavior as state machines 
 - `examples/coding-agents-on-bedrock/run.sh:1`
 - `examples/code-server-remote-dev/run.sh:1`
 - `examples/s3-prefetch-at-build/run.sh:1`
+- `examples/strands-box-codex-sdk/run.sh:1`
+- `examples/strands-box-codex-sdk/sdlc/run.sh:1`
 
 ## See also
 

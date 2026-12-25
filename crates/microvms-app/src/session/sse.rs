@@ -72,12 +72,17 @@ pub const MAX_PENDING_BYTES: usize = 4 * 1024 * 1024;
 #[derive(Debug, Default)]
 pub struct SseParser {
     buffer: Vec<u8>,
-    /// How much of `buffer` the terminator scan has already ruled out.
+    /// How much of `buffer` the terminator scan has already ruled out: no terminator starts
+    /// before this index, whatever bytes arrive next.
     ///
     /// The scan resumes here rather than at byte zero. Rescanning from zero on every feed
     /// is quadratic in the size of a partial frame, and the buffer is largest exactly when
     /// the stream is busiest: 800 unterminated 8 KiB reads took 31 seconds to scan and now
     /// take milliseconds.
+    ///
+    /// It stops one byte less than the longest terminator short of the end of the buffer,
+    /// because the first bytes of a terminator that straddles a chunk boundary are held
+    /// already, and the bytes still to come decide whether they start one.
     scanned: usize,
 }
 
@@ -94,24 +99,40 @@ impl SseParser {
     pub fn feed(&mut self, chunk: &[u8]) -> Result<Vec<Frame>, Error> {
         self.buffer.extend_from_slice(chunk);
         let mut frames = Vec::new();
-        loop {
-            // Back up by one byte less than the longest terminator, because a terminator
-            // straddling a chunk boundary has its first bytes inside the already-scanned
-            // region. Backing up to zero instead is what made this quadratic.
-            let from = self.scanned.saturating_sub(MAX_TERMINATOR_LEN - 1);
-            let Some((body, consumed)) = find_frame_end(&self.buffer, from) else {
-                self.scanned = self.buffer.len();
-                break;
-            };
-            let raw = self.buffer[..body].to_vec();
-            self.buffer.drain(..consumed);
-            // Nothing past the terminator has been looked at yet — the search stopped at
-            // the first match — so the next pass starts over on what is left.
-            self.scanned = 0;
-            if let Some(frame) = parse_frame(&raw) {
+        // Where the next frame starts. Frames are parsed where they lie, and the bytes they
+        // took are dropped once, after the last one. Dropping them frame by frame moved the
+        // rest of the buffer once per frame, which is quadratic in a read that carries many
+        // small frames.
+        let mut start = 0;
+        // The first search picks up where the last feed's stopped. Starting it at zero
+        // instead is what made this quadratic.
+        let mut from = self.scanned;
+        while let Some((body, consumed)) = find_frame_end(&self.buffer[start..], from) {
+            let body_end = start + body;
+            if let Some(frame) = parse_frame(&self.buffer[start..body_end]) {
                 frames.push(frame);
             }
+            start += consumed;
+            // The loop ends because each pass starts the next search past the terminator it
+            // found. A terminator reported with no width, or a start that stayed where it
+            // was, finds the same terminator again without end, and nothing else here would
+            // stop it: the parse runs inside the stream's task and doesn't yield. A debug
+            // build, which is what the tests are, stops on it instead.
+            debug_assert!(
+                start > body_end,
+                "the scan found a frame that ends at byte {body_end} and starts its next \
+                 search at byte {start}, which is not past it, so it would find the same \
+                 terminator again"
+            );
+            // Nothing past the terminator has been looked at yet (the search stopped at the
+            // first match), so the next search starts where the next frame does.
+            from = 0;
         }
+        self.buffer.drain(..start);
+        // Back up by one byte less than the longest terminator, because a terminator
+        // straddling a chunk boundary has its first bytes inside the already-scanned
+        // region.
+        self.scanned = self.buffer.len().saturating_sub(MAX_TERMINATOR_LEN - 1);
 
         if self.buffer.len() > MAX_PENDING_BYTES {
             let held = self.buffer.len();
@@ -147,25 +168,24 @@ impl SseParser {
 /// line endings, and picking one spelling would work right up until it did not.
 fn find_frame_end(buffer: &[u8], from: usize) -> Option<(usize, usize)> {
     let tail = buffer.get(from..)?;
-    let mut earliest: Option<(usize, usize)> = None;
-    for terminator in [
-        b"\r\n\r\n".as_slice(),
-        b"\n\n".as_slice(),
-        b"\r\r".as_slice(),
-    ] {
-        let Some(idx) = find(tail, terminator) else {
-            continue;
+    // One pass, stopping at the first position where a terminator starts. A search per
+    // spelling read to the end of the buffer for each spelling that was absent, and did so
+    // again for every frame, which is quadratic in a read that carries many frames. The
+    // earliest start still wins: a `\n\n` begins only at a `\n`, and at a `\r` the next byte
+    // tells `\r\n\r\n` from `\r\r`, so at most one spelling starts at any position and the
+    // first hit has no tie to break.
+    for (idx, byte) in tail.iter().enumerate() {
+        let rest = &tail[idx..];
+        let width = match byte {
+            b'\n' if rest.starts_with(b"\n\n") => 2,
+            b'\r' if rest.starts_with(b"\r\n\r\n") => 4,
+            b'\r' if rest.starts_with(b"\r\r") => 2,
+            _ => continue,
         };
-        let idx = from + idx;
-        // A shorter terminator can be found at a lower index inside a longer one
-        // (`\n\n` sits at index+1 of `\r\n\r\n`), so the earliest start wins and ties
-        // break toward the longer match.
-        if earliest.is_none_or(|(start, _)| idx < start) {
-            earliest = Some((idx, terminator.len()));
-        }
+        let start = from + idx;
+        return Some((start, start + width));
     }
-    let (start, width) = earliest?;
-    Some((start, start + width))
+    None
 }
 
 fn find(haystack: &[u8], needle: &[u8]) -> Option<usize> {
@@ -534,6 +554,180 @@ mod tests {
              quadratic rescan is back (the linear path is ~0.75s even under heavy load, \
              and the quadratic one is ~160s)"
         );
+    }
+
+    /// A read that holds many frames is parsed in time linear in its size.
+    ///
+    /// The test above is the buffer with no terminator in it. This is the other end: a read
+    /// of blank lines, where every second byte ends a frame. The parser used to search the
+    /// rest of the buffer for each terminator spelling once per frame, and a read of blank
+    /// lines holds one spelling only, so two of the three searches read to the end every
+    /// time. It also moved the rest of the buffer down once per frame. Both costs grow with
+    /// the square of the read.
+    ///
+    /// Two reads, because the two costs are orders of magnitude apart. Measured 2026-12-22
+    /// in the dev profile on a 16-core host at load average 5:
+    ///
+    /// | Read | Now | A search per spelling per frame | The rest moved once per frame |
+    /// |---|---|---|---|
+    /// | 64 KiB | 6 ms | 36 s | 19 ms |
+    /// | 4 MiB | 0.4 s | not run (about 40 hours, by the square) | 80 s |
+    ///
+    /// **The budgets are 2 s for the 64 KiB read and 10 s for the 4 MiB one.** Each sits far
+    /// from both populations, for the reason the test above gives: a threshold near the
+    /// passing figure goes red under load over code with no defect in it. The first is 330
+    /// times the passing figure and an 18th of the failing one. The second is 25 times the
+    /// passing figure and an 8th of the failing one, and it is the read that shows the move:
+    /// at 64 KiB the move costs milliseconds either way. The code this replaced fails on the
+    /// first read and stops there.
+    ///
+    /// Proven by FAIL_TO_PASS against the search per spelling, and seeded as
+    /// `sse-consumed-bytes-dropped-per-frame` in `verify/guards/faults/sse.toml` for the move.
+    #[test]
+    fn a_read_dense_with_frame_terminators_stays_linear() {
+        for (size, budget) in [
+            (64 * 1024, std::time::Duration::from_secs(2)),
+            (MAX_PENDING_BYTES, std::time::Duration::from_secs(10)),
+        ] {
+            let read = vec![b'\n'; size];
+            let mut parser = SseParser::new();
+            let started = tokio::time::Instant::now();
+            let frames = parser.feed(&read).expect("blank lines leave no residue");
+            let elapsed = started.elapsed();
+            assert!(frames.is_empty(), "a blank line produced a frame");
+            assert_eq!(parser.pending(), 0, "an even run of blank lines left bytes");
+            assert!(
+                elapsed < budget,
+                "one {size}-byte read of blank lines took {elapsed:?}, over the {budget:?} \
+                 budget; parsing a read that holds many frames is quadratic again"
+            );
+        }
+    }
+
+    /// The next feed's scan starts exactly one byte less than the longest terminator before
+    /// the end of what the parser holds.
+    ///
+    /// The frames can pin that figure from one side only. Backing up by less loses a
+    /// terminator split across two reads, which the straddle test above and the fuzz harness
+    /// catch. Backing up by more loses nothing a caller can see: the bytes before that point
+    /// were searched already and none of them starts a terminator, so the same frames come
+    /// out and the only difference is a byte or two read twice. So this reads the cursor
+    /// itself, after reads of every length around the back-up and after a read that ends
+    /// part-way into its second frame.
+    ///
+    /// **Falsification** — back up by `MAX_TERMINATOR_LEN + 1` or by `MAX_TERMINATOR_LEN / 1`
+    /// where `feed` sets `self.scanned`, and the cursor is two bytes or one byte early. Both
+    /// are seeded in `verify/guards/faults/sse.toml`, as `sse-scan-backs-up-two-bytes-more`
+    /// and `sse-scan-backs-up-one-byte-more`.
+    #[test]
+    fn the_next_scan_starts_one_byte_less_than_the_longest_terminator_back() {
+        for (held, resumes_at) in [
+            (10, 7),
+            (0, 0),
+            (1, 0),
+            (3, 0),
+            (4, 1),
+            (5, 2),
+            (8 * 1024, 8 * 1024 - 3),
+        ] {
+            let mut parser = SseParser::new();
+            let frames = parser
+                .feed(&vec![b'x'; held])
+                .expect("under the pending ceiling");
+            assert!(frames.is_empty(), "undelimited data produced a frame");
+            assert_eq!(parser.pending(), held);
+            assert_eq!(
+                parser.scanned, resumes_at,
+                "with {held} bytes held, the next scan starts at byte {} and not at byte \
+                 {resumes_at}",
+                parser.scanned
+            );
+        }
+
+        // What counts is what is held after the frames are taken out, not the read.
+        let mut parser = SseParser::new();
+        let frames = parser
+            .feed(b"data: 1\n\ndata: 2\n")
+            .expect("under the pending ceiling");
+        assert_eq!(frames.len(), 1);
+        assert_eq!(
+            parser.pending(),
+            8,
+            "the second frame's eight bytes are held"
+        );
+        assert_eq!(
+            parser.scanned, 5,
+            "with eight bytes held after a frame, the next scan starts at byte {} and not at \
+             byte 5",
+            parser.scanned
+        );
+    }
+
+    /// Parses `stream` as one read on a thread of its own, and fails when the parse has not
+    /// returned in five seconds.
+    ///
+    /// A scan that stops advancing never returns, and a test can't interrupt it, so the wait
+    /// is what's bounded. A parse that panics fails the test with its own message. One that
+    /// runs out of time is left running until the test process exits.
+    fn parse_one_read_within_five_seconds(stream: &'static [u8]) -> (Vec<Frame>, usize) {
+        let (sender, receiver) = std::sync::mpsc::channel();
+        let parse = std::thread::spawn(move || {
+            let mut parser = SseParser::new();
+            let frames = parser.feed(stream).expect("under the pending ceiling");
+            // The receiver is gone only when the wait below gave up.
+            let _ = sender.send((frames, parser.pending()));
+        });
+        match receiver.recv_timeout(std::time::Duration::from_secs(5)) {
+            Ok(parsed) => parsed,
+            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+                let panic = parse
+                    .join()
+                    .expect_err("the parse thread ended with no result");
+                std::panic::resume_unwind(panic)
+            }
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => panic!(
+                "parsing one {}-byte read had not returned after 5s; the scan is not advancing",
+                stream.len()
+            ),
+        }
+    }
+
+    /// Every pass of the scan starts its next search past the terminator it found, so a read
+    /// is parsed in a bounded number of passes and comes back.
+    ///
+    /// The frames are checked too, but the reason for this test is the return. A search that
+    /// reports a terminator with no width, or a start that doesn't move, sends `feed` round
+    /// the same terminator forever, and then no assertion after the call is ever reached.
+    /// Every other test that completes a frame hangs the same way, 87 of the crate's 629 unit
+    /// tests when this was written, so `feed` checks the advance itself in a debug build and
+    /// this test holds that check. The first read starts with a blank line, which puts a
+    /// terminator at byte zero: a product of the terminator's start is zero there, and so is
+    /// a start that is multiplied instead of added to. The second has a frame under each of
+    /// the three spellings, each further in than its terminator is wide.
+    ///
+    /// **Falsification** — in `feed`, write `start *= consumed`; or have `find_frame_end`
+    /// answer `Some((0, 0))` or `Some((1, 0))` whatever it is given, or return
+    /// `start * width` or `start - width` as the bytes consumed. Each is seeded in
+    /// `verify/guards/faults/sse.toml`, and each stops on `feed`'s check or on the
+    /// subtraction, where it would otherwise never return.
+    #[test]
+    fn every_pass_of_the_scan_starts_past_the_terminator_it_found() {
+        let (frames, pending) = parse_one_read_within_five_seconds(b"\n\ndata: a\n\n");
+        assert_eq!(
+            frames,
+            [Frame {
+                event: String::new(),
+                data: "a".to_owned(),
+            }],
+            "a blank line, then one frame"
+        );
+        assert_eq!(pending, 0, "a read of whole frames left bytes behind");
+
+        let (frames, pending) =
+            parse_one_read_within_five_seconds(b"data: a\n\ndata: b\r\n\r\ndata: c\r\r");
+        let data: Vec<&str> = frames.iter().map(|frame| frame.data.as_str()).collect();
+        assert_eq!(data, ["a", "b", "c"], "one frame under each spelling");
+        assert_eq!(pending, 0, "a read of whole frames left bytes behind");
     }
 
     /// All three blank-line spellings terminate a frame, because a proxy may rewrite

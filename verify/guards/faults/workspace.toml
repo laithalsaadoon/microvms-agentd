@@ -28,7 +28,70 @@ expect = "test-failed"
 suite = "rust"
 message = "only the non-git member lands"
 note = "crates/microvms-edges/src/workspace.rs::extraction_never_writes_under_the_local_git"
-transform = { file = "crates/microvms-edges/src/workspace.rs", replace = ".any(|component| component.as_os_str() == \".git\")", with = ".any(|component| component.as_os_str() == \".git-never\")" }
+transform = { file = "crates/microvms-edges/src/workspace.rs", replace = "stem.eq_ignore_ascii_case(\".git\")", with = "stem.eq_ignore_ascii_case(\".git-never\")" }
+
+# Each rule of the `.git` spelling check taken out alone: the guard has a member only that
+# rule refuses.
+
+[[fault]]
+id = "workspace-extract-git-case-sensitive"
+guard = "workspace::tests::extraction_refuses_every_spelling_a_filesystem_reads_as_git"
+run = ["cargo", "test", "-p", "microvms-edges", "--lib", "--", "--exact", "workspace::tests::extraction_refuses_every_spelling_a_filesystem_reads_as_git"]
+expect = "test-failed"
+suite = "rust"
+message = "names the git directory on some filesystem and was written"
+# Letter case: the exact spelling only.
+transform = { file = "crates/microvms-edges/src/workspace.rs", replace = "stem.eq_ignore_ascii_case(\".git\")", with = "stem == \".git\"" }
+
+[[fault]]
+id = "workspace-extract-git-keeps-hfs-ignorables"
+guard = "workspace::tests::extraction_refuses_every_spelling_a_filesystem_reads_as_git"
+run = ["cargo", "test", "-p", "microvms-edges", "--lib", "--", "--exact", "workspace::tests::extraction_refuses_every_spelling_a_filesystem_reads_as_git"]
+expect = "test-failed"
+suite = "rust"
+message = "names the git directory on some filesystem and was written"
+# The code points HFS+ ignores: the first two of the list stay in the name.
+transform = { file = "crates/microvms-edges/src/workspace.rs", replace = "'\\u{200c}'..='\\u{200f}'", with = "'\\u{200e}'..='\\u{200f}'" }
+
+[[fault]]
+id = "workspace-extract-git-keeps-trailing-space"
+guard = "workspace::tests::extraction_refuses_every_spelling_a_filesystem_reads_as_git"
+run = ["cargo", "test", "-p", "microvms-edges", "--lib", "--", "--exact", "workspace::tests::extraction_refuses_every_spelling_a_filesystem_reads_as_git"]
+expect = "test-failed"
+suite = "rust"
+message = "names the git directory on some filesystem and was written"
+# NTFS trailing characters: a trailing space stays in the name.
+transform = { file = "crates/microvms-edges/src/workspace.rs", replace = "stem.trim_end_matches(['.', ' '])", with = "stem.trim_end_matches('.')" }
+
+[[fault]]
+id = "workspace-extract-git-keeps-stream-suffix"
+guard = "workspace::tests::extraction_refuses_every_spelling_a_filesystem_reads_as_git"
+run = ["cargo", "test", "-p", "microvms-edges", "--lib", "--", "--exact", "workspace::tests::extraction_refuses_every_spelling_a_filesystem_reads_as_git"]
+expect = "test-failed"
+suite = "rust"
+message = "names the git directory on some filesystem and was written"
+# NTFS streams: a colon no longer ends the name.
+transform = { file = "crates/microvms-edges/src/workspace.rs", replace = "piece.split(':')", with = "piece.split(';')" }
+
+[[fault]]
+id = "workspace-extract-git-keeps-backslash"
+guard = "workspace::tests::extraction_refuses_every_spelling_a_filesystem_reads_as_git"
+run = ["cargo", "test", "-p", "microvms-edges", "--lib", "--", "--exact", "workspace::tests::extraction_refuses_every_spelling_a_filesystem_reads_as_git"]
+expect = "test-failed"
+suite = "rust"
+message = "names the git directory on some filesystem and was written"
+# A backslash no longer separates names.
+transform = { file = "crates/microvms-edges/src/workspace.rs", replace = "compared.split('\\\\')", with = "compared.split('|')" }
+
+[[fault]]
+id = "workspace-extract-git-short-name-case"
+guard = "workspace::tests::extraction_refuses_every_spelling_a_filesystem_reads_as_git"
+run = ["cargo", "test", "-p", "microvms-edges", "--lib", "--", "--exact", "workspace::tests::extraction_refuses_every_spelling_a_filesystem_reads_as_git"]
+expect = "test-failed"
+suite = "rust"
+message = "names the git directory on some filesystem and was written"
+# The NTFS short name: lower case only.
+transform = { file = "crates/microvms-edges/src/workspace.rs", replace = "head.eq_ignore_ascii_case(\"git~\")", with = "head == \"git~\"" }
 
 [[fault]]
 id = "sync-dir-reads-the-manifest-when-full"
@@ -51,7 +114,7 @@ run = [
 expect = "test-failed"
 suite = "bindings"
 note = "bindings/microvms-py/tests/test_workspace.py::test_download_dir_writes_only_the_selected_regular_files"
-transform = { file = "crates/microvms-edges/src/workspace.rs", replace = ".any(|component| component.as_os_str() == \".git\")", with = ".any(|component| component.as_os_str() == \".git-never\")" }
+transform = { file = "crates/microvms-edges/src/workspace.rs", replace = "stem.eq_ignore_ascii_case(\".git\")", with = "stem.eq_ignore_ascii_case(\".git-never\")" }
 
 [[fault]]
 id = "js-download-dir-writes-under-git"
@@ -63,4 +126,13 @@ run = [
 expect = "test-failed"
 suite = "bindings"
 note = "bindings/microvms-js/__test__/workspace.mjs::downloadDir writes only the selected regular files of a hostile archive"
-transform = { file = "crates/microvms-edges/src/workspace.rs", replace = ".any(|component| component.as_os_str() == \".git\")", with = ".any(|component| component.as_os_str() == \".git-never\")" }
+transform = { file = "crates/microvms-edges/src/workspace.rs", replace = "stem.eq_ignore_ascii_case(\".git\")", with = "stem.eq_ignore_ascii_case(\".git-never\")" }
+
+# FAIL_TO_PASS: fails on 2a0fddde78c5 with the fix taken out (tools/fail-to-pass.py).
+[[fault]]
+id = "f2p-extraction-refuses-every-spelling-a-filesystem-reads-as"
+guard = "workspace::tests::extraction_refuses_every_spelling_a_filesystem_reads_as_git"
+run = ["cargo", "test", "-p", "microvms-edges", "--lib", "--", "--exact", "workspace::tests::extraction_refuses_every_spelling_a_filesystem_reads_as_git"]
+expect = "test-failed"
+suite = "rust"
+patch = "verify/guards/faults/f2p-extraction-refuses-every-spelling-a-filesystem-reads-as.patch"

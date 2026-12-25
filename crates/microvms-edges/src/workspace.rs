@@ -256,6 +256,11 @@ fn pack_paths(dir: &Path, paths: &[String]) -> Result<Packed, WorkspaceError> {
 /// `.git/hooks/pre-commit` (mode bits land verbatim) or sets `core.sshCommand` in
 /// `.git/config` would execute on the *host*, as the caller, on their next `git` command.
 /// Traversal refusal does not cover this: these are in-tree paths.
+///
+/// The refusal is by what a host filesystem opens, not by the exact spelling: a member is
+/// skipped when any component of its path is a name [`names_the_git_dir`] says some
+/// filesystem resolves to `.git`. The host this runs on may be macOS or Windows, where
+/// `.GIT` is the repository directory.
 fn extract(archive: &[u8], globs: &[String], dir: &Path) -> Result<Vec<Artifact>, WorkspaceError> {
     let mut set = globset::GlobSetBuilder::new();
     for glob in globs {
@@ -285,7 +290,7 @@ fn extract(archive: &[u8], globs: &[String], dir: &Path) -> Result<Vec<Artifact>
         // a config key written here runs on the host, outside the sandbox.
         if path
             .components()
-            .any(|component| component.as_os_str() == ".git")
+            .any(|component| names_the_git_dir(component.as_os_str()))
         {
             continue;
         }
@@ -306,6 +311,49 @@ fn extract(archive: &[u8], globs: &[String], dir: &Path) -> Result<Vec<Artifact>
         }
     }
     Ok(out)
+}
+
+/// Whether some filesystem a host can run on resolves `component` to `.git`.
+///
+/// The exact spelling is not the whole set. A case-insensitive volume (the macOS and
+/// Windows defaults) opens `.GIT` as `.git`. HFS+ drops a fixed set of zero-width and
+/// direction-control code points from a name before it compares it. NTFS drops trailing
+/// dots and spaces, reads what follows a `:` as a stream of the file before it, and
+/// answers to the short name `GIT~1`. Windows also reads a `\` as a separator, so each
+/// piece between backslashes is judged as a name of its own. The rules are the ones git
+/// applies to a tree entry under `core.protectHFS` and `core.protectNTFS`, applied
+/// together whatever the host, so one name is refused everywhere. Two things here are
+/// wider than git's: any `GIT~<digits>` counts as the short name, and a name that is not
+/// UTF-8 is judged with each invalid byte read as U+FFFD.
+///
+/// Names that only start like it are not the directory: `.gitignore`, `.github`,
+/// `.gitattributes`, `.gitmodules`, `repo.git` and `git` all pass.
+fn names_the_git_dir(component: &std::ffi::OsStr) -> bool {
+    let name = component.to_string_lossy();
+    let compared: String = name.chars().filter(|&c| !hfs_ignores(c)).collect();
+    compared.split('\\').any(|piece| {
+        let stem = piece.split(':').next().unwrap_or_default();
+        let stem = stem.trim_end_matches(['.', ' ']);
+        stem.eq_ignore_ascii_case(".git") || is_ntfs_short_name(stem)
+    })
+}
+
+/// Whether HFS+ leaves `c` out of a name comparison: the code points git's
+/// `core.protectHFS` check skips.
+fn hfs_ignores(c: char) -> bool {
+    matches!(
+        c,
+        '\u{200c}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{206a}'..='\u{206f}' | '\u{feff}'
+    )
+}
+
+/// Whether `stem` is an 8.3 short name NTFS can give `.git`: `GIT~` and a number.
+fn is_ntfs_short_name(stem: &str) -> bool {
+    stem.split_at_checked(4).is_some_and(|(head, number)| {
+        head.eq_ignore_ascii_case("git~")
+            && !number.is_empty()
+            && number.bytes().all(|byte| byte.is_ascii_digit())
+    })
 }
 
 #[cfg(test)]
@@ -475,6 +523,70 @@ mod tests {
                 .expect("appends");
         }
         builder.into_inner().expect("finishes")
+    }
+
+    /// Every spelling some host filesystem opens as `.git` is refused like `.git` itself,
+    /// and the names that only start like it still land.
+    ///
+    /// One member per rule: letter case (macOS and Windows defaults), the code points
+    /// HFS+ ignores, NTFS trailing dots and spaces, NTFS streams, a backslash, and the
+    /// NTFS short name, then mixes of them. A workload chooses the spelling, so each one
+    /// alone has to be refused.
+    #[test]
+    fn extraction_refuses_every_spelling_a_filesystem_reads_as_git() {
+        let refused = [
+            ".GIT/hooks/pre-commit",
+            ".Git/config",
+            "sub/.gIt/config",
+            ".g\u{200c}it/config",
+            "\u{feff}.git/config",
+            ".git\u{202e}/config",
+            ".gi\u{206f}t/config",
+            ".git./config",
+            ".git /config",
+            ".git. . /config",
+            ".git:hooks",
+            ".git::$INDEX_ALLOCATION/config",
+            ".git\\config",
+            ".\\.GIT\\config",
+            "GIT~1/config",
+            "git~1/config",
+            "git~12/config",
+            ".G\u{200d}IT . ::$DATA/config",
+            "Git~1. :x/config",
+        ];
+        let kept = [
+            ".gitignore",
+            ".gitattributes",
+            ".gitmodules",
+            ".github/workflows/x.yml",
+            ".git-credentials",
+            ".gitkeep",
+            ".git.d/x",
+            "git/readme",
+            "git~/x",
+            "git~1a/x",
+            "repo.git/HEAD",
+            "dist/a.git",
+        ];
+        let members: Vec<(&str, &[u8])> = refused
+            .iter()
+            .chain(&kept)
+            .map(|name| (*name, b"from the vm".as_slice()))
+            .collect();
+        let tree = TempTree::new("git-spellings");
+        let got = extract(&archive_of(&members), &["**".into()], &tree.0).expect("extracts");
+        let written: Vec<&str> = got.iter().map(|artifact| artifact.path.as_str()).collect();
+        for name in refused {
+            assert!(
+                !written.contains(&name),
+                "{name:?} names the git directory on some filesystem and was written"
+            );
+        }
+        assert_eq!(written, kept, "the look-alike names land, and nothing else");
+        for name in kept {
+            assert!(tree.0.join(name).is_file(), "{name} is on disk");
+        }
     }
 
     /// Only glob-matched members land; the rest of the VM's word stays in the VM.

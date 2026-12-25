@@ -56,6 +56,14 @@ id = "delayed-readiness-unbuilt-skips"
 message = "FAIL  delayed readiness fails a build that never reached the service (#629)"
 transform = { file = "conformance/lanes/delayed_readiness.py", replace = 'elif "state" in report:', with = 'elif True:' }
 
+# The Rust tests below read the recipe through the first `python3` on PATH, which may have
+# no AWS SDK. The fault puts a botocore import back at module scope in the harness, and the
+# self-test's child interpreter, started without site-packages, can no longer import the lane.
+[[family.fault]]
+id = "delayed-readiness-recipe-needs-sdk"
+message = "FAIL  delayed readiness recipe generator imports with the standard library alone"
+transform = { file = "conformance/harness/observation.py", replace = "from harness.constants import SERVICE", with = "from botocore.exceptions import ClientError\n\nfrom harness.constants import SERVICE" }
+
 [[family]]
 guard = "delayed_readiness_recipe_passes_create_image_preflight"
 run = ["cargo", "test", "-p", "microvms-core", "--test", "delayed_readiness", "--", "--exact", "delayed_readiness_recipe_passes_create_image_preflight"]

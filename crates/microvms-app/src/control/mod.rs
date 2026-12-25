@@ -127,6 +127,14 @@ impl ReportedReply {
             .map_err(|error| self.error(error))
     }
 
+    /// [`Self::json`] for a reply that carries a credential; see
+    /// [`transport::Reply::json_credential`].
+    fn json_credential<T: serde::de::DeserializeOwned>(&self, operation: &str) -> Result<T, Error> {
+        self.reply
+            .json_credential(operation)
+            .map_err(|error| self.error(error))
+    }
+
     fn error(&self, error: Error) -> Error {
         error.with_retry_details(self.details.attempt_count, self.details.backoff)
     }
