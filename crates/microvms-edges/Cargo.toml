@@ -96,7 +96,7 @@ tempfile = "3"
 # A Sigstore key rotation reaches this crate as a version bump, and `tests/release_bundle.rs`, run
 # by `release.yml` before it publishes, is what says one is due.
 sigstore-verify = { version = "=0.16.0", default-features = false, features = ["aws-lc-rs"] }
-sigstore-trust-root = { version = "=0.16.0", default-features = false }
+sigstore-trust-root = { version = "=0.18.0", default-features = false }
 sigstore-types = "=0.16.0"
 
 # ── the in-VM session (T-W2-5) ──────────────────────────────────────────────
