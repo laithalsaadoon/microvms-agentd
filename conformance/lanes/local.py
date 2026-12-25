@@ -130,7 +130,11 @@ def drive_local_commands(cli: Cli, results: Results) -> None:
 def preflight_test(
     cli: Cli, name: str, env: dict[str, str]
 ) -> subprocess.CompletedProcess[str] | None:
-    """One `live_preflight` test, or `None` when it did not finish."""
+    """One `live_preflight` test, or `None` when it did not finish.
+
+    `--include-ignored` because two of the three are `#[ignore]`d and the unlisted-region one
+    is not: it runs offline too, against a scripted service.
+    """
     command = [
         "cargo",
         "test",
@@ -140,7 +144,7 @@ def preflight_test(
         "live_preflight",
         name,
         "--",
-        "--ignored",
+        "--include-ignored",
         "--exact",
         "--nocapture",
     ]
@@ -171,14 +175,39 @@ def preflight_lines(stderr: str) -> dict[str, str]:
     return lines
 
 
+#: What the driver sets for the unlisted-region run, so `live_preflight` asks AWS and not its
+#: scripted service. The test's `source` line reports which one answered.
+PREFLIGHT_AGAINST_AWS = "MICROVMS_PREFLIGHT_AGAINST_AWS"
+
+
+def unlisted_region_verdict(returncode: int | None, seen: dict[str, str]) -> bool:
+    """Whether the unlisted-region run passed, and passed against AWS.
+
+    The region line fails as an advisory, the credentials and the service lines pass, and the
+    report is ok. A report from the test's scripted service is refused: it says nothing about
+    AWS. An absent line is refused too, since `.get()` reads it as `None`.
+    """
+    return (
+        returncode == 0
+        and seen.get("elsewhere source") == "aws"
+        and seen.get("elsewhere region") == "fail"
+        and seen.get("elsewhere credentials") == "ok"
+        and seen.get("elsewhere service") == "ok"
+        and seen.get("elsewhere ok") == "true"
+    )
+
+
 def drive_preflight(cli: Cli, results: Results) -> None:
     """BIND-15 and BIND-16 (#223): `preflight`, what both bindings call, against AWS.
 
     Three runs of core's `preflight`, none of which launches or builds anything. In the suite's
     region every check passes and the account's VM and image listings are the same after as
-    before. In us-west-1, a region without MicroVMs, the region line is advisory and the
-    service check fails. With every credential source removed from the environment, the
-    report stops at the credentials line and never sends the listing.
+    before. In us-west-1, a region outside the client's measured list, the region line is
+    advisory, the service check passes and the report is ok: measured 2026-12-25, API version
+    2025-09-09, `ListManagedMicrovmImages` answered in every region the test account has
+    enabled, so no enabled region is left where a live run could show the refusal, which the
+    Gherkin preflight scenarios prove offline. With every credential source removed from the
+    environment, the report stops at the credentials line and never sends the listing.
     """
     print("\n-- preflight (region, credentials, one free listing) --")
     env = os.environ.copy()
@@ -206,15 +235,14 @@ def drive_preflight(cli: Cli, results: Results) -> None:
     )
 
     elsewhere = preflight_test(
-        cli, "preflight_in_a_region_without_microvms_fails_its_service_check", env
+        cli,
+        "preflight_in_an_unlisted_region_that_answers_is_ok_and_its_region_line_is_advisory",
+        env | {PREFLIGHT_AGAINST_AWS: "1"},
     )
     seen = preflight_lines(elsewhere.stderr if elsewhere else "")
     results.check(
-        "BIND-15 preflight in a region without MicroVMs fails its service check",
-        bool(elsewhere)
-        and elsewhere.returncode == 0
-        and seen.get("elsewhere service") == "fail"
-        and seen.get("elsewhere ok") == "false",
+        "BIND-15 preflight in an unlisted region that answers is ok, its region line advisory",
+        unlisted_region_verdict(elsewhere.returncode if elsewhere else None, seen),
         f"exit={elsewhere.returncode if elsewhere else 'timeout'} lines={seen!r}",
     )
 

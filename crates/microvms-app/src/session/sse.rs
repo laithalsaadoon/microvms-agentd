@@ -556,6 +556,39 @@ mod tests {
         );
     }
 
+    /// Parses `read` as one read on a thread of its own and waits `budget` for it. Returns the
+    /// frames, the bytes still held and the time the parse took, or `None` when the parse had
+    /// not returned by then.
+    ///
+    /// A test can't interrupt a parse, so the wait is what's bounded: a scan that stops
+    /// advancing never returns, and a quadratic one returns minutes or hours later, after
+    /// whatever runs the test has given up on it. A parse that panics fails the test with its
+    /// own message. One that runs out of time is left running until the test process exits.
+    fn parse_one_read_within(
+        read: Vec<u8>,
+        budget: std::time::Duration,
+    ) -> Option<(Vec<Frame>, usize, std::time::Duration)> {
+        let (sender, receiver) = std::sync::mpsc::channel();
+        let parse = std::thread::spawn(move || {
+            let mut parser = SseParser::new();
+            let started = tokio::time::Instant::now();
+            let frames = parser.feed(&read).expect("under the pending ceiling");
+            let elapsed = started.elapsed();
+            // The receiver is gone only when the wait below gave up.
+            let _ = sender.send((frames, parser.pending(), elapsed));
+        });
+        match receiver.recv_timeout(budget) {
+            Ok(parsed) => Some(parsed),
+            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+                let panic = parse
+                    .join()
+                    .expect_err("the parse thread ended with no result");
+                std::panic::resume_unwind(panic)
+            }
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => None,
+        }
+    }
+
     /// A read that holds many frames is parsed in time linear in its size.
     ///
     /// The test above is the buffer with no terminator in it. This is the other end: a read
@@ -581,6 +614,14 @@ mod tests {
     /// at 64 KiB the move costs milliseconds either way. The code this replaced fails on the
     /// first read and stops there.
     ///
+    /// **The test stops at the budget.** Each read is parsed on a thread of its own and waited
+    /// for no longer than its budget (`parse_one_read_within`), so a quadratic parse fails
+    /// here in 2 s or 10 s whatever it costs. A comparison made once the parse has returned
+    /// makes the failing run as long as the parse, and how long that is depends on the
+    /// machine: with the move seeded at 0e205571 on 2026-12-25, the 4 MiB read took 45 s on a
+    /// 32-vCPU Linux build box and 175 s on one hosted CI runner, and on another it was still
+    /// running when the run was stopped at 900 s, before the test could report anything.
+    ///
     /// Proven by FAIL_TO_PASS against the search per spelling, and seeded as
     /// `sse-consumed-bytes-dropped-per-frame` in `verify/guards/faults/sse.toml` for the move.
     #[test]
@@ -589,13 +630,16 @@ mod tests {
             (64 * 1024, std::time::Duration::from_secs(2)),
             (MAX_PENDING_BYTES, std::time::Duration::from_secs(10)),
         ] {
-            let read = vec![b'\n'; size];
-            let mut parser = SseParser::new();
-            let started = tokio::time::Instant::now();
-            let frames = parser.feed(&read).expect("blank lines leave no residue");
-            let elapsed = started.elapsed();
+            let Some((frames, pending, elapsed)) = parse_one_read_within(vec![b'\n'; size], budget)
+            else {
+                panic!(
+                    "one {size}-byte read of blank lines took longer than the {budget:?} budget, \
+                     and the test stopped waiting for it; parsing a read that holds many frames \
+                     is quadratic again"
+                )
+            };
             assert!(frames.is_empty(), "a blank line produced a frame");
-            assert_eq!(parser.pending(), 0, "an even run of blank lines left bytes");
+            assert_eq!(pending, 0, "an even run of blank lines left bytes");
             assert!(
                 elapsed < budget,
                 "one {size}-byte read of blank lines took {elapsed:?}, over the {budget:?} \
@@ -663,33 +707,18 @@ mod tests {
         );
     }
 
-    /// Parses `stream` as one read on a thread of its own, and fails when the parse has not
-    /// returned in five seconds.
-    ///
-    /// A scan that stops advancing never returns, and a test can't interrupt it, so the wait
-    /// is what's bounded. A parse that panics fails the test with its own message. One that
-    /// runs out of time is left running until the test process exits.
-    fn parse_one_read_within_five_seconds(stream: &'static [u8]) -> (Vec<Frame>, usize) {
-        let (sender, receiver) = std::sync::mpsc::channel();
-        let parse = std::thread::spawn(move || {
-            let mut parser = SseParser::new();
-            let frames = parser.feed(stream).expect("under the pending ceiling");
-            // The receiver is gone only when the wait below gave up.
-            let _ = sender.send((frames, parser.pending()));
-        });
-        match receiver.recv_timeout(std::time::Duration::from_secs(5)) {
-            Ok(parsed) => parsed,
-            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
-                let panic = parse
-                    .join()
-                    .expect_err("the parse thread ended with no result");
-                std::panic::resume_unwind(panic)
-            }
-            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => panic!(
+    /// Parses `stream` as one read, and fails when the parse has not returned in five seconds
+    /// (`parse_one_read_within` is the wait).
+    fn parse_one_read_within_five_seconds(stream: &[u8]) -> (Vec<Frame>, usize) {
+        let Some((frames, pending, _)) =
+            parse_one_read_within(stream.to_vec(), std::time::Duration::from_secs(5))
+        else {
+            panic!(
                 "parsing one {}-byte read had not returned after 5s; the scan is not advancing",
                 stream.len()
-            ),
-        }
+            )
+        };
+        (frames, pending)
     }
 
     /// Every pass of the scan starts its next search past the terminator it found, so a read

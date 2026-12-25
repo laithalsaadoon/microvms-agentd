@@ -36,7 +36,7 @@ waive.live = "refused before the first control-plane call, so the service never 
 issue = "#301"
 waive.model = "one branch on a membership test in an error's text, not a state"
 waive.fuzz = "the classifier's inputs are a status, an empty message and a region, which the tests enumerate on both sides of the membership test"
-waive.live = "the live suite runs in a region AWS was measured running MicroVMs in, so its calls can't produce the response; docs/PLATFORM.md records the response in us-west-1"
+waive.live = "no region the test account has enabled answers a listing with the response (measured 2026-12-25, API version 2025-09-09), so no live call can produce it; docs/PLATFORM.md records the response in us-west-1 and ap-northeast-3 on 2026-10-24"
 
 [TRAP-7]
 issue = "#301"

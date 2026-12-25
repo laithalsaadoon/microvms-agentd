@@ -133,3 +133,68 @@ transform = { file = "conformance/drivers/retry.mjs", replace = 'httpStatus: htt
 id = "retry-live-node-http-status-anchor"
 message = "FAIL  retry node driver reports a rejection's HTTP status and no other part of its message"
 transform = { file = "conformance/drivers/retry.mjs", replace = '/^RunMicrovm failed with HTTP', with = '/RunMicrovm failed with HTTP' }
+
+[[family.fault]]
+id = "retry-live-conflict-excused"
+message = "FAIL  retry telemetry accepts a python burst whose rejections all lost the create race"
+transform = { file = "conformance/lanes/retry_telemetry.py", replace = 'if not lost_create_race(row, index)', with = 'if True' }
+
+[[family.fault]]
+id = "retry-live-conflict-phase"
+message = "FAIL  retry telemetry rejects a create conflict in a phase that replays the token"
+transform = { file = "conformance/lanes/retry_telemetry.py", replace = 'return policy_index == 0', with = 'return True' }
+
+[[family.fault]]
+id = "retry-live-conflict-status"
+message = "FAIL  retry telemetry rejects a rejection whose status is 400 as neither a throttle nor a create conflict"
+transform = { file = "conformance/lanes/retry_telemetry.py", replace = 'and status == CONFLICT_STATUS', with = 'and True' }
+
+[[family.fault]]
+id = "retry-live-conflict-status-type"
+message = "FAIL  retry telemetry rejects a rejection whose status is a float as neither a throttle nor a create conflict"
+transform = { file = "conformance/lanes/retry_telemetry.py", replace = 'and type(status) is int', with = 'and status is not None' }
+
+[[family.fault]]
+id = "retry-live-conflict-throttle-outranks-status"
+message = "FAIL  retry telemetry holds a throttled 409 to a throttle's typing"
+transform = { file = "conformance/lanes/retry_telemetry.py", replace = 'and not throttled', with = 'and True' }
+
+[[family.fault]]
+id = "retry-live-conflict-code"
+message = "FAIL  retry telemetry rejects a create conflict with a retryable code"
+transform = { file = "conformance/lanes/retry_telemetry.py", replace = 'row.get("code") == "ERR_PLATFORM"', with = 'True' }
+
+[[family.fault]]
+id = "retry-live-conflict-retryable"
+message = "FAIL  retry telemetry rejects a create conflict marked retryable"
+transform = { file = "conformance/lanes/retry_telemetry.py", replace = 'and row.get("retryable") is False', with = 'and True' }
+
+[[family.fault]]
+id = "retry-live-conflict-throttle-bit"
+message = "FAIL  retry telemetry rejects a create conflict with no throttle bit"
+transform = { file = "conformance/lanes/retry_telemetry.py", replace = 'and details.get("throttled") is False', with = 'and True' }
+
+[[family.fault]]
+id = "retry-live-conflict-attempts"
+message = "FAIL  retry telemetry rejects a create conflict that was retried"
+transform = { file = "conformance/lanes/retry_telemetry.py", replace = 'and metric_valid(details, 1)', with = 'and metric_valid(details, 6)' }
+
+[[family.fault]]
+id = "retry-live-conflict-other-status-fails"
+message = "FAIL  retry telemetry fails a rejection that is neither a throttle nor a create conflict, with its HTTP status"
+transform = { file = "conformance/lanes/retry_telemetry.py", replace = 'CONFLICT_STATUS = 409', with = 'CONFLICT_STATUS = 400' }
+
+[[family.fault]]
+id = "retry-live-conflict-count"
+message = "FAIL  retry telemetry passes a run that lost create races, saying it observed no throttle and counting the conflicts"
+transform = { file = "conformance/lanes/retry_telemetry.py", replace = 'f"createConflicts={conflicts}"', with = 'f"createConflicts=0"' }
+
+[[family.fault]]
+id = "retry-live-quiet-run-says-so"
+message = "FAIL  retry telemetry says a run with every launch accepted observed no throttle and no create conflict"
+transform = { file = "conformance/lanes/retry_telemetry.py", replace = 'observed = any(detail.get("throttled") is True for detail in details)', with = 'observed = bool(details)' }
+
+[[family.fault]]
+id = "retry-live-throttled-run-says-so"
+message = "FAIL  retry telemetry says a throttled run observed a throttle beside its create conflicts"
+transform = { file = "conformance/lanes/retry_telemetry.py", replace = 'observed = any(detail.get("throttled") is True for detail in details)', with = 'observed = False' }

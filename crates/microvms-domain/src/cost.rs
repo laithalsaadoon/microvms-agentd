@@ -3949,8 +3949,8 @@ mod tests {
     }
 
     /// An empty catalog is the *region*, not the catalog, and it is a different repair:
-    /// check the region versus work out what AWS renamed. `us-west-1` is a real unpriced
-    /// region: measured 2026-10-24, it has no line items and answers `ListMicrovms` with
+    /// check the region versus work out what AWS renamed. `us-west-1` was a real unpriced
+    /// region on 2026-10-24: it had no line items and answered `ListMicrovms` with
     /// `AccessDeniedException` and a null message, which an IAM denial can also produce.
     /// That is why this message carries the IAM caveat.
     #[test]

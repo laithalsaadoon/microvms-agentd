@@ -980,8 +980,8 @@ impl ControlPlane {
     /// One operation, never the whole listing, so a preflight makes one AWS operation at most
     /// (BIND-16); `send_with_retry` may repeat it on a throttle. A region without MicroVMs can
     /// answer `AccessDeniedException` with a null message (TRAP-6), which this surfaces as the
-    /// error it is. A region AWS lists as planned can answer the listing instead
-    /// (`ca-central-1`, measured 2026-10-24).
+    /// error it is. A region no AWS launch post names yet can answer a listing instead
+    /// (`ca-central-1` answered `ListMicrovms` on 2026-10-24, API version 2025-09-09).
     pub async fn answers_listing(&self) -> Result<usize, Error> {
         let call = Call::get(
             "ListManagedMicrovmImages",

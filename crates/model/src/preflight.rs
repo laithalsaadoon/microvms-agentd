@@ -21,8 +21,9 @@
 //! 3. **service**: one `ListManagedMicrovmImages`, free and read-only, in that region. A
 //!    region without MicroVMs can answer `AccessDeniedException` with a null message, which
 //!    is how this check catches an unlisted region that does not run MicroVMs. A pass does
-//!    not prove the region runs them: measured 2026-10-24, `ca-central-1`, which AWS lists
-//!    as planned, answered the listing.
+//!    not prove the region runs them: `ca-central-1` answered `ListMicrovms` on 2026-10-24,
+//!    four weeks before an AWS launch post named it, and on 2026-12-25 this listing answered
+//!    in every region the test account has enabled (API version 2025-09-09).
 //!
 //! A check whose precondition failed is reported as not run, never skipped silently, and not
 //! run means no call. [`specified`] is the procedure; the rejected ones are:

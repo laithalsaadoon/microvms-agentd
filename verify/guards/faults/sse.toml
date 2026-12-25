@@ -53,9 +53,11 @@ message = "BIND-22: the chunks yield each piece's frames"
 transform = { file = "crates/microvms-app/src/session/sse.rs", replace = "        self.scanned = self.buffer.len().saturating_sub(MAX_TERMINATOR_LEN - 1);", with = "        self.scanned = self.buffer.len();" }
 
 # One read that holds many frames. The consumed bytes dropped once per frame again, which moves
-# the rest of the buffer once per frame: the linear-time test's 4 MiB read takes about 80 s that
-# way against its 10 s budget, so this entry costs that much to fire. The search per spelling
-# per frame, the larger half of the same defect, is the test's FAIL_TO_PASS entry below.
+# the rest of the buffer once per frame: the linear-time test's 4 MiB read takes 45 s that way on
+# a fast machine and more than 900 s on a slow one, against its 10 s budget. The test waits for
+# the parse no longer than the budget, so this entry costs the budget to fire wherever it runs.
+# The search per spelling per frame, the larger half of the same defect, is the test's
+# FAIL_TO_PASS entry below, which stops at the 2 s budget of the test's first read.
 [[fault]]
 id = "sse-consumed-bytes-dropped-per-frame"
 guard = "session::sse::tests::a_read_dense_with_frame_terminators_stays_linear"

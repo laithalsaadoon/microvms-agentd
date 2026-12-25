@@ -2786,9 +2786,10 @@ mod tests {
     /// `--region` takes any well-formed region name and refuses a malformed one with core's
     /// own message (CLI-5): the flag and `Region`'s parser are one rule, not two.
     ///
-    /// `us-west-1` is the name worth naming: AWS does not run MicroVMs there (it answered
-    /// `ListMicrovms` with the null-message denial on 2026-10-24), and the flag still takes it,
-    /// because the client reports that region at the error rather than refusing it (#743).
+    /// `us-west-1` is the name worth naming: it is outside `MEASURED_REGIONS`, it answered
+    /// `ListMicrovms` with the null-message denial on 2026-10-24 and with a listing on
+    /// 2026-12-25 (API version 2025-09-09), and the flag took it both times, because the
+    /// client reports a region at the error rather than refusing it (#743).
     #[test]
     fn the_region_flag_takes_any_region_name_and_refuses_a_malformed_one() {
         for name in ["us-east-1", "eu-central-1", "us-west-1", "ca-central-1"] {
