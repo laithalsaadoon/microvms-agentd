@@ -46,7 +46,7 @@ The review boundaries below describe what to examine, not exclusive ownership.
 | `tools/` | 5% | Executable repository rules; assess both the rule and its failure evidence. | `tools/check-guards-fire.py:7-27` |
 | `bindings/microvms-js/` | 4% | JavaScript conversions and runtime integration; preserve the shared service rules. | `bindings/microvms-js/src/lib.rs:2-15` |
 | `verify/parity/` | 3% | Capability mappings and shared expected answers across language surfaces. | `verify/parity/cases/README.md:3-18` |
-| `crates/microvms-app/` | 3% | Use cases and port contracts; review behavior independently of production I/O. | `crates/microvms-app/src/lib.rs:2-12` |
+| `crates/microvms-app/` | 3% | Use cases and port contracts; review behavior independently of production I/O. | `crates/microvms-app/src/lib.rs:2-14` |
 | `site/authored/` | 3% | Reader-oriented pages and navigation content; review the published route and audience. | `site/scripts/sync-docs.mjs:21-33` |
 | `examples/` | 2% | Runnable workflows; keep instructions consistent with their scripts and supported API. | `examples/s3-prefetch-at-build/README.md:15-21` |
 | `crates/microvms-core/` | 2% | Composition and public re-exports; review compatibility when a lower layer changes. | `crates/microvms-core/src/lib.rs:60-79` |

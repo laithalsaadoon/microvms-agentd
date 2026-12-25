@@ -1,0 +1,12 @@
+diff --git a/crates/microvms-cli/src/secret_input.rs b/crates/microvms-cli/src/secret_input.rs
+index f2811e8..ebc85c9 100644
+--- a/crates/microvms-cli/src/secret_input.rs
++++ b/crates/microvms-cli/src/secret_input.rs
+@@ -30,7 +30,6 @@ pub(crate) fn prepare(
+         Command::Exec(args) => vec![token_input(&mut args.attach)],
+         Command::Wait(args) => vec![token_input(&mut args.attach)],
+         Command::Health(args) => vec![token_input(&mut args.attach)],
+-        Command::Discovery(args) => vec![token_input(&mut args.attach)],
+         Command::Keepalive(args) => vec![token_input(&mut args.attach)],
+         Command::Ack(args) => vec![token_input(&mut args.attach)],
+         Command::Kill(args) => vec![token_input(&mut args.attach)],

@@ -27,6 +27,17 @@ against the kept VM and makes the request through each handle itself, with httpx
 therefore needs Node on PATH as well as cargo and uv; `mise run live` gets it from `mise.toml`,
 and `live-conformance.yml` installs it.
 
+The other four files in `drivers/` belong to three lanes. `drivers/retry.py` and
+`drivers/retry.mjs` make the retry lane's bounded launch probes through each binding's public
+API, over JSON lines like the handle drivers: `lanes/retry_telemetry.py` runs each one against
+the binding that `lanes/bindings.py` built. Tokens reach a driver on stdin alone, and a driver
+reports an error's typed fields and, of its message, only the HTTP status in its opening words.
+`drivers/platform_probe.py` and `drivers/capability_policy_probe.py` run inside a guest, never
+on the host: `lanes/platform_measurements.py` and `lanes/capability_policy.py` write them into
+the image recipe each builds. They read a process's status fields, never its environment or
+memory. The capability-policy probe imports `status` from the platform probe, so that lane's
+image carries both files.
+
 - Offline first: `./conformance/run_rs.py --self-test` exercises the suite's own helpers and
   their negative twins, and `mise run live:check` checks the live tier's wiring in
   `.config/mise/tasks/live.toml`. Both are free, and `mise run check` runs both (the first as

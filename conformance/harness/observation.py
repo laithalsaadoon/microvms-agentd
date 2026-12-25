@@ -7,10 +7,12 @@ import time
 from collections.abc import Callable, Iterable
 from typing import Any, TypeVar
 
-from botocore.config import Config
-from botocore.exceptions import ClientError
-
 from harness.constants import SERVICE
+
+# botocore is imported inside the two functions that call it, never at module scope:
+# importing this module, and the lanes that import it, needs the standard library only.
+# A Rust test reads a lane's image recipe through whatever `python3` is first on PATH,
+# which need not have the SDK installed.
 
 T = TypeVar("T")
 OBSERVATION_POLL_SECONDS = 2
@@ -32,6 +34,8 @@ def listing_pages(plane: Any, operation: str, **params: Any) -> Iterable[Any]:
 def bounded_plane(aws: Any) -> Any:
     # Retry deadlines belong to the observer. Bound individual calls too, so SDK retries
     # cannot keep a cleanup iteration alive after its deadline.
+    from botocore.config import Config
+
     return aws.client(
         SERVICE,
         config=Config(connect_timeout=5, read_timeout=5, retries={"max_attempts": 0}),
@@ -50,6 +54,8 @@ def retry_observation(
     The callback must rebuild its whole snapshot: a later page or explicit-id read can
     throttle after an earlier page succeeded. Other failures still reach the caller.
     """
+    from botocore.exceptions import ClientError
+
     while True:
         try:
             return read()

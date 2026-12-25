@@ -1,0 +1,116 @@
+diff --git a/crates/microvms-app/src/control/microvm.rs b/crates/microvms-app/src/control/microvm.rs
+index 650d986..667626d 100644
+--- a/crates/microvms-app/src/control/microvm.rs
++++ b/crates/microvms-app/src/control/microvm.rs
+@@ -1004,8 +1004,7 @@ impl ControlPlane {
+         };
+         let call = Call::post_json("CreateMicrovmAuthToken", paths::auth_token(id), &wire)?;
+         let reply = self.send(call).await?;
+-        let minted: ops::CreateAuthTokenResponseWire =
+-            reply.json_credential("CreateMicrovmAuthToken")?;
++        let minted: ops::CreateAuthTokenResponseWire = reply.json("CreateMicrovmAuthToken")?;
+         ProxyToken::from_map(&minted.auth_token, self.port()).map_err(|error| reply.error(error))
+     }
+ 
+@@ -1042,7 +1041,7 @@ impl ControlPlane {
+         )?;
+         let reply = self.send(call).await?;
+         let minted: ops::CreateShellAuthTokenResponseWire =
+-            reply.json_credential("CreateMicrovmShellAuthToken")?;
++            reply.json("CreateMicrovmShellAuthToken")?;
+         ProxyToken::from_operation_map(
+             "CreateMicrovmShellAuthToken",
+             &minted.auth_token,
+diff --git a/crates/microvms-app/src/control/mod.rs b/crates/microvms-app/src/control/mod.rs
+index a7e6add..d96a62b 100644
+--- a/crates/microvms-app/src/control/mod.rs
++++ b/crates/microvms-app/src/control/mod.rs
+@@ -127,14 +127,6 @@ impl ReportedReply {
+             .map_err(|error| self.error(error))
+     }
+ 
+-    /// [`Self::json`] for a reply that carries a credential; see
+-    /// [`transport::Reply::json_credential`].
+-    fn json_credential<T: serde::de::DeserializeOwned>(&self, operation: &str) -> Result<T, Error> {
+-        self.reply
+-            .json_credential(operation)
+-            .map_err(|error| self.error(error))
+-    }
+-
+     fn error(&self, error: Error) -> Error {
+         error.with_retry_details(self.details.attempt_count, self.details.backoff)
+     }
+diff --git a/crates/microvms-app/src/control/transport.rs b/crates/microvms-app/src/control/transport.rs
+index 8f412d1..3d16e7d 100644
+--- a/crates/microvms-app/src/control/transport.rs
++++ b/crates/microvms-app/src/control/transport.rs
+@@ -372,69 +372,12 @@ impl Reply {
+         })
+     }
+ 
+-    /// [`Self::json`] for a reply that carries a credential, as the token mints' do.
+-    ///
+-    /// serde's message quotes the offending string value in full, and the body is the
+-    /// token, so neither goes in the message and serde's error is not kept as the source.
+-    /// What stays still tells a moved member from a truncated response: where the parse
+-    /// failed, what kind of failure it was, and the body's top-level member names with
+-    /// their JSON types.
+-    pub(crate) fn json_credential<T: serde::de::DeserializeOwned>(
+-        &self,
+-        operation: &str,
+-    ) -> Result<T, Error> {
+-        serde_json::from_slice(&self.body).map_err(|error| {
+-            let category = match error.classify() {
+-                serde_json::error::Category::Io => "an I/O",
+-                serde_json::error::Category::Syntax => "a syntax",
+-                serde_json::error::Category::Data => "a data",
+-                serde_json::error::Category::Eof => "an end-of-input",
+-            };
+-            let members = match serde_json::from_slice::<serde_json::Map<String, serde_json::Value>>(
+-                &self.body,
+-            ) {
+-                Ok(map) => format!(
+-                    "its top-level members are [{}]",
+-                    map.iter()
+-                        .map(|(name, value)| format!("{name}: {}", json_type(value)))
+-                        .collect::<Vec<_>>()
+-                        .join(", ")
+-                ),
+-                Err(_) => "it is not a JSON object".to_string(),
+-            };
+-            Error::new(
+-                ErrorKind::Platform,
+-                format!(
+-                    "could not read the {operation} response ({category} error at line {} \
+-                     column {}). The service model for {API_PATH_VERSION} is what this client's \
+-                     shapes are transcribed from, so a member that has moved is a drift-gate \
+-                     failure rather than a transport bug. The body carries a credential and is \
+-                     withheld; {members}.",
+-                    error.line(),
+-                    error.column()
+-                ),
+-            )
+-        })
+-    }
+-
+     /// Whether the status is a success. rest-json operations here answer 200 or 201.
+     fn is_success(&self) -> bool {
+         (200..300).contains(&self.status)
+     }
+ }
+ 
+-/// The JSON type of `value`, which [`Reply::json_credential`] names in place of the value.
+-fn json_type(value: &serde_json::Value) -> &'static str {
+-    match value {
+-        serde_json::Value::Null => "null",
+-        serde_json::Value::Bool(_) => "boolean",
+-        serde_json::Value::Number(_) => "number",
+-        serde_json::Value::String(_) => "string",
+-        serde_json::Value::Array(_) => "array",
+-        serde_json::Value::Object(_) => "object",
+-    }
+-}
+-
+ /// The one seam every operation goes through.
+ ///
+ /// One method, so a fake is a few lines and there is no partially-overridden transport

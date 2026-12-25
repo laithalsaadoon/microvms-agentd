@@ -360,7 +360,7 @@ test('the rate table has no constructor taking rates', () => {
   // COST-9: only the pinned table, so no value built from an x86 figure exists.
   const rates = RateTable.pinned();
   assert.equal(rates.region, 'us-east-1');
-  assert.equal(rates.retrieved, '2026-08-07');
+  assert.equal(rates.retrieved, '2026-12-22');
   assert.equal(rates.vcpuSecond, '0.0000276944');
   assert.equal(rates.storageGbMonth, '0.0811111030');
   // `null` means NOT PUBLISHED, not one second: nothing rounds a duration up.

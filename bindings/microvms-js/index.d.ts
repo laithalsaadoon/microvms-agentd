@@ -682,7 +682,7 @@ export declare class PortForward {
 /** The pinned rate table, and everything it says about itself. */
 export declare class RateTable {
   /**
-   * us-east-1, read 2026-08-07, as recorded in `docs/PLATFORM.md`.
+   * us-east-1, read 2026-12-22, as recorded in `docs/PLATFORM.md`.
    *
    * There is deliberately no constructor taking rates. The core's table has private rate
    * fields and exactly two doors — this one and `from_catalog`, which refuses a catalog

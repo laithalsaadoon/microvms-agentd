@@ -1,0 +1,61 @@
+# ── the build context's size (`crates/microvms-app/src/control/context.rs`) ──────────────────
+# Mutation testing of the app crate left the size limit and `total_bytes` with no test that
+# sees their value: each fault below is a mutant cargo-mutants 27.1.0 generates, and reported
+# MISSED over the crate's own tests until `crates/microvms-app/tests/context_size.rs`. An
+# entry's `message` is the value its fault makes the test read.
+
+# `MAX_CONTEXT_BYTES`: one `*` of `5 * 1024 * 1024 * 1024` written as `+` or `/`.
+[[family]]
+guard = "the_context_limit_is_five_gibibytes"
+run = ["cargo", "test", "-p", "microvms-app", "--test", "context_size", "--", "--exact", "the_context_limit_is_five_gibibytes"]
+expect = "test-failed"
+suite = "rust"
+note = "crates/microvms-app/tests/context_size.rs::the_context_limit_is_five_gibibytes"
+
+[[family.fault]]
+id = "build-context-limit-first-product-is-a-sum"
+message = "left: 1073741829"
+transform = { file = "crates/microvms-app/src/control/context.rs", replace = "u64 = 5 * 1024 * 1024 * 1024;", with = "u64 = 5 + 1024 * 1024 * 1024;" }
+
+[[family.fault]]
+id = "build-context-limit-first-product-is-a-quotient"
+message = "left: 0\n"
+transform = { file = "crates/microvms-app/src/control/context.rs", replace = "u64 = 5 * 1024 * 1024 * 1024;", with = "u64 = 5 / 1024 * 1024 * 1024;" }
+
+[[family.fault]]
+id = "build-context-limit-second-product-is-a-sum"
+message = "left: 1053696"
+transform = { file = "crates/microvms-app/src/control/context.rs", replace = "u64 = 5 * 1024 * 1024 * 1024;", with = "u64 = 5 * 1024 + 1024 * 1024;" }
+
+[[family.fault]]
+id = "build-context-limit-second-product-is-a-quotient"
+message = "left: 5120"
+transform = { file = "crates/microvms-app/src/control/context.rs", replace = "u64 = 5 * 1024 * 1024 * 1024;", with = "u64 = 5 * 1024 / 1024 * 1024;" }
+
+[[family.fault]]
+id = "build-context-limit-third-product-is-a-sum"
+message = "left: 5243904"
+transform = { file = "crates/microvms-app/src/control/context.rs", replace = "u64 = 5 * 1024 * 1024 * 1024;", with = "u64 = 5 * 1024 * 1024 + 1024;" }
+
+[[family.fault]]
+id = "build-context-limit-third-product-is-a-quotient"
+message = "left: 5120"
+transform = { file = "crates/microvms-app/src/control/context.rs", replace = "u64 = 5 * 1024 * 1024 * 1024;", with = "u64 = 5 * 1024 * 1024 / 1024;" }
+
+# `BuildContext::total_bytes`: a constant in place of the sum.
+[[family]]
+guard = "a_contexts_size_is_the_sum_of_its_entries_bytes"
+run = ["cargo", "test", "-p", "microvms-app", "--test", "context_size", "--", "--exact", "a_contexts_size_is_the_sum_of_its_entries_bytes"]
+expect = "test-failed"
+suite = "rust"
+note = "crates/microvms-app/tests/context_size.rs::a_contexts_size_is_the_sum_of_its_entries_bytes"
+
+[[family.fault]]
+id = "build-context-total-is-zero"
+message = "left: 0\n"
+transform = { file = "crates/microvms-app/src/control/context.rs", replace = "        self.entries\n            .iter()\n            .map(|entry| entry.bytes.len() as u64)\n            .sum()\n", with = "        0\n" }
+
+[[family.fault]]
+id = "build-context-total-is-one"
+message = "left: 1\n"
+transform = { file = "crates/microvms-app/src/control/context.rs", replace = "        self.entries\n            .iter()\n            .map(|entry| entry.bytes.len() as u64)\n            .sum()\n", with = "        1\n" }

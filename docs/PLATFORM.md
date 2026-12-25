@@ -317,7 +317,7 @@ requested baseline. Swap was absent.
 
 ## What actually costs money
 
-Queried 2026-08-07, 2026-10-24, and 2026-12-14 from AWS Pricing in us-east-1, API
+Queried 2026-08-07, 2026-10-24, 2026-12-14, and 2026-12-22 from AWS Pricing in us-east-1, API
 version `2017-10-15`, `ServiceCode="AWSLambda"`. Each query returned the same us-east-1 USD rates,
 which support estimates:
 

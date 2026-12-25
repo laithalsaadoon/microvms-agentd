@@ -446,7 +446,7 @@ def test_the_rate_table_has_no_constructor_taking_rates() -> None:
     """
     rates = microvms.RateTable.pinned()
     assert rates.region == "us-east-1"
-    assert rates.retrieved == "2026-08-07"
+    assert rates.retrieved == "2026-12-22"
     # Strings, exact, diffable against docs/PLATFORM.md.
     assert rates.vcpu_second == "0.0000276944"
     assert rates.storage_gb_month == "0.0811111030"

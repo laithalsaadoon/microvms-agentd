@@ -985,7 +985,7 @@ impl RateTable {
     }
 }
 
-/// Read 2026-08-07, us-east-1, and recorded in `docs/PLATFORM.md` under "What
+/// Read 2026-12-22, us-east-1, and recorded in `docs/PLATFORM.md` under "What
 /// actually costs money".
 ///
 /// Four rates appear on the Lambda pricing page as written; `storage_gb_month` is
@@ -1008,7 +1008,7 @@ pub fn pinned_rates() -> RateTable {
     RateTable {
         region: Region::US_EAST_1,
         source_url: "https://aws.amazon.com/lambda/pricing/".to_string(),
-        retrieved: CalendarDate::from_ymd(2026, 8, 7),
+        retrieved: CalendarDate::from_ymd(2026, 12, 22),
         vcpu_second: dec!(0.0000276944),
         gb_second: dec!(0.0000036667),
         // $0.0001111111 per GB-hour x 730 hours. Was 0.08 — a plausible-looking
@@ -2563,7 +2563,7 @@ mod tests {
     /// A date the pinned table is fresh on, so a staleness warning in a test that is
     /// not about staleness is a failure rather than noise.
     fn fresh_day() -> CalendarDate {
-        CalendarDate::from_ymd(2026, 8, 8)
+        CalendarDate::from_ymd(2026, 12, 23)
     }
 
     /// The pinned table, which every arithmetic test computes against.
@@ -2655,7 +2655,7 @@ mod tests {
         assert_eq!(rates.snapshot_read_gb(), dec!(0.00155));
         assert_eq!(rates.snapshot_write_gb(), dec!(0.0038));
         assert_eq!(rates.minimum_retention(), Duration::from_secs(604_800));
-        assert_eq!(rates.retrieved(), CalendarDate::from_ymd(2026, 8, 7));
+        assert_eq!(rates.retrieved(), CalendarDate::from_ymd(2026, 12, 22));
         assert!(rates.source_url().contains("aws.amazon.com"));
         // Scale as well as value: `0.0038` and `0.00380000` are numerically equal to
         // `Decimal` but not the same transcription, and the point of this test is that
@@ -2699,7 +2699,7 @@ mod tests {
     #[test]
     fn a_rate_table_past_ninety_days_attaches_a_warning_to_the_report() {
         let rates = rates();
-        let just_past = CalendarDate::from_ymd(2026, 11, 6);
+        let just_past = CalendarDate::from_ymd(2027, 3, 23);
         assert_eq!(just_past.days_since(rates.retrieved()), 91);
         assert!(rates.is_stale(just_past));
 
@@ -2731,7 +2731,7 @@ mod tests {
     #[test]
     fn a_fresh_rate_table_is_silent_and_ninety_days_exactly_is_still_fresh() {
         let rates = rates();
-        let ninety = CalendarDate::from_ymd(2026, 11, 5);
+        let ninety = CalendarDate::from_ymd(2027, 3, 22);
         assert_eq!(ninety.days_since(rates.retrieved()), 90);
         assert!(!rates.is_stale(ninety));
         assert_eq!(rates.staleness(ninety), None);
@@ -2769,9 +2769,19 @@ mod tests {
 
     /// The pinned literals really are calendar days. [`CalendarDate::from_ymd`] is
     /// `const` and therefore cannot validate, so this is where that is made good.
+    ///
+    /// **Falsification**: `verify/guards/faults/cost-defaults.toml` entry
+    /// `domain-calendar-day-refuses-december` gives `try_from_ymd` an exclusive month
+    /// range, and this goes red on 2026-12-22, the table's retrieval date.
     #[test]
     fn the_pinned_dates_are_real_calendar_days() {
-        for (year, month, day) in [(2026, 8, 7), (2026, 8, 8), (2026, 11, 5), (2026, 11, 6)] {
+        for (year, month, day) in [
+            (2026, 8, 7),
+            (2026, 12, 22),
+            (2026, 12, 23),
+            (2027, 3, 22),
+            (2027, 3, 23),
+        ] {
             CalendarDate::try_from_ymd(year, month, day)
                 .unwrap_or_else(|err| panic!("{year}-{month}-{day} should be a real day: {err}"));
         }
@@ -2866,7 +2876,7 @@ mod tests {
         assert!(text.contains("estimates derived from published"), "{text}");
         assert!(text.contains("only Cost Explorer knows the bill"), "{text}");
         // The retrieval date travels too, so a pasted figure can be dated.
-        assert!(text.contains("2026-08-07"), "{text}");
+        assert!(text.contains("2026-12-22"), "{text}");
     }
 
     /// The asymmetry is the point: we can time a phase exactly and still only infer its
