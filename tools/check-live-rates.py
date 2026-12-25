@@ -73,10 +73,11 @@ PRICING_API_REGION = "us-east-1"
 #: The regions AWS was measured running MicroVMs in, which this script names when it
 #: explains an empty catalog: measured 2026-10-24, the regions the Pricing API prices are
 #: the ones AWS's launch posts and regional availability data name, and `microvms-core`'s
-#: `MICROVM_REGIONS` holds the same 14. A `ListMicrovms` that answers is not that evidence,
-#: since regions AWS lists as planned answer it too. An unpriced region such as us-west-1 answers
-#: `AccessDeniedException` with a *null* message field, which a denied implied IAM action
-#: also produces.
+#: `MICROVM_REGIONS` holds the same 14. A `ListMicrovms` that answers is not that evidence:
+#: ca-central-1 answered it on 2026-10-24, before any launch post named it, and on 2026-12-25
+#: every region the test account has enabled answered it (API version 2025-09-09). A region
+#: unpriced on 2026-10-24, us-west-1, answered `AccessDeniedException` with a *null* message
+#: field that day, which a denied implied IAM action also produces.
 #:
 #: A literal here rather than a read of the Rust constant, because it is only ever
 #: used to *write* the error and never to refuse: the fetch runs first and this is

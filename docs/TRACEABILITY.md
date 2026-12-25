@@ -1333,7 +1333,7 @@ If the control-plane call in the requested region fails with the null-message Ac
 - **fuzz:** waived: the classifier's inputs are a status, an empty message and a region, which the tests enumerate on both sides of the membership test
 - **test:** `bindings/microvms-py/tests/test_smoke.py`, `crates/microvms-app/src/control/ops.rs`, `crates/microvms-app/src/control/transport.rs`
 - **impl:** `bindings/microvms-js/src/lib.rs`, `bindings/microvms-js/src/region.rs`, `bindings/microvms-py/src/lib.rs`, `bindings/microvms-py/src/region.rs`, `crates/microvms-app/src/control/image.rs`, `crates/microvms-app/src/control/ops.rs`, `crates/microvms-app/src/control/transport.rs`, `crates/microvms-app/src/preflight.rs`, `crates/microvms-core/src/lib.rs`, `crates/microvms-core/src/prelude.rs`, `crates/microvms-domain/src/region.rs`
-- **live:** waived: the live suite runs in a region AWS was measured running MicroVMs in, so its calls can't produce the response; docs/PLATFORM.md records the response in us-west-1
+- **live:** waived: no region the test account has enabled answers a listing with the response (measured 2026-12-25, API version 2025-09-09), so no live call can produce it; docs/PLATFORM.md records the response in us-west-1 and ap-northeast-3 on 2026-10-24
 
 ## TRAP-7
 

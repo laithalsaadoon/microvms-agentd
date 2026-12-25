@@ -1,0 +1,89 @@
+# ── BIND-15's unlisted-region preflight run: the lane's verdict and the test it reads ──────
+#
+# The lane runs against AWS only in the live workflow, so its verdict is a function the
+# self-test drives with the report AWS gave on 2026-12-25 and with each report it must refuse.
+# The Rust test runs the same assertions over a scripted service wherever `cargo test` does.
+
+[[family]]
+guard = "conformance/run_rs.py --self-test: conformance/selftest/local.py"
+run = ["uv", "run", "--script", "conformance/run_rs.py", "--self-test"]
+expect = "exit-nonzero"
+suite = "script"
+
+[[family.fault]]
+id = "bind15-unlisted-verdict-source"
+message = "FAIL  the unlisted-region verdict refuses a report from the scripted service"
+transform = { file = "conformance/lanes/local.py", replace = "        and seen.get(\"elsewhere source\") == \"aws\"\n", with = "" }
+
+[[family.fault]]
+id = "bind15-unlisted-verdict-region"
+message = "FAIL  the unlisted-region verdict refuses a region line that passes"
+transform = { file = "conformance/lanes/local.py", replace = "        and seen.get(\"elsewhere region\") == \"fail\"\n", with = "" }
+
+[[family.fault]]
+id = "bind15-unlisted-verdict-credentials"
+message = "FAIL  the unlisted-region verdict refuses credentials that did not resolve"
+transform = { file = "conformance/lanes/local.py", replace = "        and seen.get(\"elsewhere credentials\") == \"ok\"\n", with = "" }
+
+[[family.fault]]
+id = "bind15-unlisted-verdict-service"
+message = "FAIL  the unlisted-region verdict refuses a service check that fails"
+transform = { file = "conformance/lanes/local.py", replace = "        and seen.get(\"elsewhere service\") == \"ok\"\n", with = "" }
+
+[[family.fault]]
+id = "bind15-unlisted-verdict-ok"
+message = "FAIL  the unlisted-region verdict refuses a report that is not ok"
+transform = { file = "conformance/lanes/local.py", replace = "        and seen.get(\"elsewhere ok\") == \"true\"\n", with = "" }
+
+[[family.fault]]
+id = "bind15-unlisted-verdict-exit"
+message = "FAIL  the unlisted-region verdict refuses a test that failed"
+transform = { file = "conformance/lanes/local.py", replace = "        returncode == 0\n        and seen.get(\"elsewhere source\")", with = "        True\n        and seen.get(\"elsewhere source\")" }
+
+# The test's own proof: with the unlisted region's line made fatal, the scripted run reports
+# a failed preflight and the test fails. FAIL_TO_PASS can't emit this one, because the change
+# that renamed the test changes no product code a revert could take out.
+[[fault]]
+id = "bind15-unlisted-region-line-fatal"
+guard = "preflight_in_an_unlisted_region_that_answers_is_ok_and_its_region_line_is_advisory"
+run = ["cargo", "test", "-p", "microvms-core", "--test", "live_preflight", "--", "--exact", "preflight_in_an_unlisted_region_that_answers_is_ok_and_its_region_line_is_advisory"]
+expect = "test-failed"
+suite = "rust"
+transform = { file = "crates/microvms-domain/src/preflight.rs", replace = "        )\n        .advisory(),\n", with = "        ),\n" }
+
+# The endpoint test's comment now carries the 2026-12-25 measurement of us-west-1. Its proof
+# is the prefix: with `-microvms` appended to it, no region's endpoint is the one asserted.
+[[fault]]
+id = "bind15-endpoint-prefix"
+guard = "control::transport::tests::the_endpoint_uses_the_models_lambda_prefix_for_every_region"
+run = ["cargo", "test", "-p", "microvms-app", "--lib", "control::transport::tests::the_endpoint_uses_the_models_lambda_prefix_for_every_region", "--", "--exact"]
+expect = "test-failed"
+suite = "rust"
+transform = { file = "crates/microvms-app/src/control/transport.rs", replace = "format!(\"https://{SIGNING_NAME}.{}.amazonaws.com\", region.as_str())", with = "format!(\"https://{SIGNING_NAME}-microvms.{}.amazonaws.com\", region.as_str())" }
+
+# Three more tests whose doc comments now carry the 2026-12-25 measurement. Each proof breaks
+# what its test asserts: the flag's refusal message, the empty catalog's caveat, and the
+# membership test behind `is_measured`.
+[[fault]]
+id = "bind15-region-flag-refusal"
+guard = "cli::tests::the_region_flag_takes_any_region_name_and_refuses_a_malformed_one"
+run = ["cargo", "test", "-p", "microvms-cli", "--bin", "microvm", "--", "--exact", "cli::tests::the_region_flag_takes_any_region_name_and_refuses_a_malformed_one"]
+expect = "test-failed"
+suite = "rust"
+transform = { file = "crates/microvms-domain/src/region.rs", replace = "\"{name:?} is not a region name. A region name is", with = "\"{name:?} is not a known region. A region name is" }
+
+[[fault]]
+id = "bind15-empty-catalog-caveat"
+guard = "cost::tests::an_empty_catalog_reads_as_an_unpriced_region_not_a_renamed_line"
+run = ["cargo", "test", "-p", "microvms-domain", "--lib", "cost::tests::an_empty_catalog_reads_as_an_unpriced_region_not_a_renamed_line", "--", "--exact"]
+expect = "test-failed"
+suite = "rust"
+transform = { file = "crates/microvms-domain/src/cost.rs", replace = "Check the region before auditing a policy", with = "Check the region first" }
+
+[[fault]]
+id = "bind15-unmeasured-membership"
+guard = "region::tests::an_unmeasured_region_parses_and_reports_it"
+run = ["cargo", "test", "-p", "microvms-domain", "--lib", "region::tests::an_unmeasured_region_parses_and_reports_it", "--", "--exact"]
+expect = "test-failed"
+suite = "rust"
+transform = { file = "crates/microvms-domain/src/region.rs", replace = "MEASURED_REGIONS.contains(&self.as_str())", with = "!MEASURED_REGIONS.contains(&self.as_str())" }

@@ -1231,8 +1231,9 @@ mod tests {
             endpoint_for(&Region::AP_NORTHEAST_1),
             "https://lambda.ap-northeast-1.amazonaws.com"
         );
-        // Including one AWS does not run MicroVMs in, which is the point: us-west-1 answered
-        // `ListMicrovms` with the null-message denial when measured (2026-10-24).
+        // Including one outside `MEASURED_REGIONS`, which is the point: us-west-1 answered
+        // `ListMicrovms` with the null-message denial on 2026-10-24 and with a listing on
+        // 2026-12-25 (API version 2025-09-09), and its endpoint resolved both times.
         assert_eq!(
             endpoint_for(&"us-west-1".parse().expect("a region name")),
             "https://lambda.us-west-1.amazonaws.com"

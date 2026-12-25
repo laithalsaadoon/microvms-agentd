@@ -1,12 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The `live_preflight` reader and the `doctor --region` check, offline."""
+"""The `live_preflight` reader, the unlisted-region verdict and the `doctor --region` check,
+offline."""
 
 from __future__ import annotations
 
 from typing import Any
 
 from harness.results import Results
-from lanes.local import doctor_region_lines, preflight_lines
+from lanes.local import doctor_region_lines, preflight_lines, unlisted_region_verdict
 
 
 def check_preflight_lines(results: "Results") -> None:
@@ -23,6 +24,64 @@ def check_preflight_lines(results: "Results") -> None:
         preflight_lines(stderr),
         {"suite region": "ok", "suite service": "fail", "suite ok": "false"},
     )
+
+
+def check_unlisted_region_verdict(results: "Results") -> None:
+    """`unlisted_region_verdict` passes the report AWS gave and refuses each other one.
+
+    The passing report is what `live_preflight` prints for us-west-1 as the service answered
+    on 2026-12-25 (API version 2025-09-09), read through `preflight_lines` as the lane reads
+    it. Each refusal changes one thing about it.
+    """
+
+    def lines(
+        source: str = "aws",
+        region: str = "region=fail ran=true fatal=false",
+        credentials: str = "ok",
+        service: str = "ok",
+        ok: str = "true",
+    ) -> dict[str, str]:
+        return preflight_lines(
+            f"PREFLIGHT elsewhere source={source}\n"
+            f"PREFLIGHT elsewhere {region} detail=us-west-1 is not a region AWS was "
+            "measured running MicroVMs in\n"
+            f"PREFLIGHT elsewhere credentials={credentials} ran=true fatal=true detail=the "
+            "default chain resolved credentials for us-west-1\n"
+            f"PREFLIGHT elsewhere service={service} ran=true fatal=true detail="
+            "ListManagedMicrovmImages answered in us-west-1 (1 managed base(s))\n"
+            f"PREFLIGHT elsewhere ok={ok}\n"
+            "test result: ok. 1 passed; 0 failed\n"
+        )
+
+    results.check(
+        "the unlisted-region verdict passes an advisory region line, a passing service "
+        "check and an ok report from AWS",
+        unlisted_region_verdict(0, lines()),
+        repr(lines()),
+    )
+    refusals = {
+        "a report from the scripted service": (0, lines(source="scripted")),
+        "a service check that fails": (0, lines(service="fail")),
+        "the report a refusing region gave on 2026-10-24": (
+            0,
+            lines(service="fail", ok="false"),
+        ),
+        "a report that is not ok": (0, lines(ok="false")),
+        "a region line that passes": (
+            0,
+            lines(region="region=ok ran=true fatal=true"),
+        ),
+        "credentials that did not resolve": (0, lines(credentials="fail")),
+        "a test that failed": (101, lines()),
+        "a test that did not finish": (None, lines()),
+        "a run that printed no report": (0, {}),
+    }
+    for what, (returncode, seen) in refusals.items():
+        results.check(
+            f"the unlisted-region verdict refuses {what}",
+            not unlisted_region_verdict(returncode, seen),
+            f"exit={returncode} lines={seen!r}",
+        )
 
 
 def check_doctor_region_lines(results: "Results") -> None:

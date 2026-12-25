@@ -15,9 +15,11 @@
 //!
 //! # What the measured list is for
 //!
-//! Measured 2026-08-07 and again 2026-10-24 (in `us-west-1`): a region that does not run
-//! MicroVMs can answer `AccessDeniedException` with the message field **null**, which an IAM
-//! denial of an implied action also produces. Nothing before that call objects, because the
+//! Measured 2026-08-07 and again 2026-10-24 (in `us-west-1`, API version 2025-09-09): a
+//! region that does not run MicroVMs can answer `AccessDeniedException` with the message
+//! field **null**, which an IAM denial of an implied action also produces. On 2026-12-25
+//! `us-west-1` and every other region the test account has enabled answered the listings, so
+//! that response has no newer measurement. Nothing before that call objects, because the
 //! service model's `endpointPrefix` is `lambda` and an endpoint resolves for any region. When
 //! that response arrives in a region outside the list, the error names the region's service
 //! availability as a cause to verify alongside the IAM policy.

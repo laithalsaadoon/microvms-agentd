@@ -5,6 +5,15 @@ AWS need not throttle at any assumed quota. The report explicitly says whether a
 throttle was observed; a quiet run proves launch telemetry but cannot prove live throttling.
 One stable token and identical payload per binding limit this section to two intended VMs.
 The shared image's baseline is excluded from independent, eventually consistent cleanup.
+
+The first policy's burst is the token's first use, so its launches race one create. The
+service accepts the winner and can answer a loser with HTTP 409, which the client types as
+a platform error it doesn't retry: a conflict, not a throttle. Observed in CI's live run of
+2026-12-25 in us-east-1, API 2025-09-09: seven of eight same-token concurrent `RunMicrovm`
+calls answered HTTP 409 for each binding, and each token resolved to one VM. So a lost
+create race is an outcome with its own check and its own count in the report, and every
+other rejected launch still has to be a typed, retryable throttle. A later policy replays a
+token that already has its VM, where no create is left to lose and a 409 is a failure.
 """
 
 from __future__ import annotations
@@ -41,6 +50,9 @@ CODE_SHAPE = re.compile(r"ERR_[A-Z0-9_]{1,60}")
 # whose next words quote the service and can name an account, an ARN or a request. So the
 # status travels as a number, and only a number in this range reaches the log.
 HTTP_STATUSES = range(100, 600)
+# The service model's `ConflictException`. The client never reads a reply's error type
+# (only `ThrottlingException`, from the header), so the status is what names a conflict.
+CONFLICT_STATUS = 409
 
 
 def finite(value: Any) -> bool:
@@ -79,6 +91,42 @@ def phase_prefix(policy: dict) -> str:
     return f"retry maxAttempts={policy['maxAttempts']}"
 
 
+def races_create(policy_index: int) -> bool:
+    """Whether a phase's launches can race the token's first create: only the first's."""
+    return policy_index == 0
+
+
+def lost_create_race(row: Any, policy_index: int) -> bool:
+    """Whether a rejected launch is one the service answered as a conflict over the create.
+
+    The client lets a reply's `ThrottlingException` outrank its status, so a row it typed
+    as throttled is a throttle whatever its status, and is held to a throttle's typing.
+    """
+    if not isinstance(row, dict) or row.get("accepted") is not False:
+        return False
+    details = row.get("details")
+    throttled = isinstance(details, dict) and details.get("throttled") is True
+    status = row.get("httpStatus")
+    return (
+        races_create(policy_index)
+        and type(status) is int
+        and status == CONFLICT_STATUS
+        and not throttled
+    )
+
+
+def conflict_typed(row: dict) -> bool:
+    """A conflict as the client types it: a platform error, refused once and not retried."""
+    details = row.get("details")
+    return (
+        row.get("code") == "ERR_PLATFORM"
+        and row.get("retryable") is False
+        and isinstance(details, dict)
+        and details.get("throttled") is False
+        and metric_valid(details, 1)
+    )
+
+
 def verdicts(report: dict, binding: str = "python") -> list[tuple[str, bool]]:
     phases = report.get("phases") or []
     checks = [("reports both configured retry policies", len(phases) == len(POLICIES))]
@@ -87,6 +135,7 @@ def verdicts(report: dict, binding: str = "python") -> list[tuple[str, bool]]:
         rows = phase.get("outcomes") or []
         accepted = [row for row in rows if row.get("accepted") is True]
         errors = [row for row in rows if row.get("accepted") is False]
+        conflicts = [row for row in errors if lost_create_race(row, index)]
         prefix = phase_prefix(policy)
         # Ordinary transport/5xx failures retain five retries. The final throttle bit
         # cannot reveal those earlier failures, so do not infer an all-throttle sequence.
@@ -123,9 +172,18 @@ def verdicts(report: dict, binding: str = "python") -> list[tuple[str, bool]]:
                     and row["details"].get("throttled") is True
                     and metric_valid(row["details"], cap)
                     for row in errors
+                    if not lost_create_race(row, index)
                 ),
             ),
         ]
+        if races_create(index):
+            checks.append(
+                (
+                    f"{prefix} reports a lost same-token create race as a conflict "
+                    "it does not retry",
+                    all(conflict_typed(row) for row in conflicts),
+                )
+            )
         ready = phase.get("ready") or {}
         running_at, ready_at = ready.get("runningAt"), ready.get("readyAt")
         started = phase.get("startedAt")
@@ -371,10 +429,18 @@ def drive_retry_telemetry(
             ]
             details = [row.get("metrics") or row.get("details") or {} for row in rows]
             observed = any(detail.get("throttled") is True for detail in details)
+            # A quiet run says so here, and so does one whose only rejections lost the
+            # create race: neither proves throttle typing against AWS.
+            conflicts = sum(
+                lost_create_race(row, index)
+                for index, phase in enumerate(report.get("phases", []))
+                for row in phase.get("outcomes", [])
+            )
             print(
                 f"  {binding}: throttleObserved={str(observed).lower()} "
                 f"attemptCounts={[detail.get('attemptCount') for detail in details]} "
-                f"backoffSeconds={[detail.get('backoffSeconds') for detail in details]}"
+                f"backoffSeconds={[detail.get('backoffSeconds') for detail in details]} "
+                f"createConflicts={conflicts}"
             )
     finally:
         results.check(

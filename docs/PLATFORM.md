@@ -82,7 +82,7 @@ those regions before 2026-11-20. A listing that answers doesn't prove that a
 region runs MicroVMs. Evidence: the listing responses summarized in
 [issue #743](https://github.com/laithalsaadoon/microvms-agentd/issues/743).
 
-Measured 2026-12-14 from 09:07Z to 09:08Z, API version `2025-09-09`,
+Measured 2026-12-25 from 18:58Z to 18:59Z, API version `2025-09-09`,
 `aws-cli/2.40.3`, with `aws lambda-microvms list-microvms --max-results 1` and
 `aws lambda-microvms list-managed-microvm-images --max-results 1` in each
 region the test account has enabled: both calls answered in `us-east-1`,
@@ -96,15 +96,25 @@ region the test account has enabled: both calls answered in `us-east-1`,
 and [2026-11-20](https://aws.amazon.com/about-aws/whats-new/2026/11/aws-lambda-microvms-7-regions/)
 name those regions and `ap-east-1`, `ap-southeast-5`, `ap-southeast-7`, and
 `eu-south-2`, which the test account has not enabled. The Pricing API, read
-the same day at its us-east-1 endpoint with API version `2017-10-15`, returned
+2026-12-14 at its us-east-1 endpoint with API version `2017-10-15`, returned
 USD MicroVM rates for the regions the launch posts name and for no other
 region. It also returned CNY rates for `cn-north-1` and `cn-northwest-1`,
-which no launch post names. AWS's regional availability data, read the same
-day, marks `RunMicrovm` available in each region the launch posts name and in
-regions no launch post names, such as `af-south-1` and `mx-central-1`. Every
-region the test account has enabled is in a launch post, so the null-message
-response from a region without MicroVMs has no measurement newer than
-2026-10-24.
+which no launch post names. AWS's regional availability data, read
+2026-12-14, marks `RunMicrovm` available in each region the launch posts name
+and in regions no launch post names, such as `af-south-1` and `mx-central-1`.
+Every region the test account has enabled is in a launch post, so the
+null-message response from a region without MicroVMs has no measurement newer
+than 2026-10-24, and a live run has no enabled region that returns it.
+
+Measured 2026-12-25 at about 11:31Z in `us-west-1`, API version `2025-09-09`,
+by live conformance run 51777313691: `preflight` reported its region line as a
+failed advisory, because `us-west-1` is outside `MEASURED_REGIONS`. Its
+credentials line passed. Its service line, one `ListManagedMicrovmImages`
+page, passed, and the report's `ok` was true. A passing service line means the
+listing returned a page in that region. Only a billable `RunMicrovm` shows
+that a region launches a MicroVM. The live suite asserts that report in
+`us-west-1`. An offline test against a scripted service covers the refusal
+that `us-west-1` returned on 2026-10-24.
 
 In a known supported region, check the policy, including implied actions for
 tags. Retrieve recent events in that region with:
@@ -865,6 +875,21 @@ same `clientToken` and identical parameters after the VM had been suspended answ
 the original VM, and the client's retry reached RUNNING on it. A client that reads
 SUSPENDED before RUNNING as a startup death reports that healthy VM as dead. Two `run
 --client-token` calls with the same key from the CLI returned one VM.
+
+## Concurrent `RunMicrovm` calls with one `clientToken` create one VM, and the calls that lose get HTTP 409
+
+Measured 2026-12-25, us-east-1, API 2025-09-09, live (CI's live conformance run on
+`d0ba8d83`, `drive_retry_telemetry`). Each binding sent eight concurrent `RunMicrovm` calls
+with one fresh `clientToken` and identical parameters, with the client's retries off. For
+each binding the service accepted one call and answered the other seven with HTTP 409, and
+the token resolved to one VM. Each binding then sent four more concurrent calls with the
+same token once that VM was RUNNING. The service accepted all four, and each returned the
+same VM.
+
+The service model declares 409 as `ConflictException`. The client types it `ERR_PLATFORM`
+and doesn't retry it, so a caller that sends one logical launch from concurrent tasks sees
+the losing calls fail while the VM starts. The run didn't read the reply's error type or
+message, or how long after the first call a same-token call still gets a 409.
 
 ## A paginated `ListMicrovms` can return one VM on two of its pages
 

@@ -299,6 +299,22 @@ ABSENT_ROW = (
 THROTTLE_CHECK = (
     "retry maxAttempts=1 exposes typed retryable throttles for rejected launches"
 )
+REPLAY_THROTTLE_CHECK = (
+    "retry maxAttempts=3 exposes typed retryable throttles for rejected launches"
+)
+CONFLICT_CHECK = (
+    "retry maxAttempts=1 reports a lost same-token create race as a conflict "
+    "it does not retry"
+)
+# A launch that lost the same-token create race, as both drivers reported each of the
+# seven in CI's live run of 2026-12-25 (us-east-1).
+CONFLICT = {
+    "accepted": False,
+    "code": "ERR_PLATFORM",
+    "retryable": False,
+    "httpStatus": 409,
+    "details": {"attemptCount": 1, "backoffSeconds": 0.0, "throttled": False},
+}
 
 
 def rejecting_report(row: dict) -> dict:
@@ -310,8 +326,21 @@ def rejecting_report(row: dict) -> dict:
     return data
 
 
-def driven_lines(data: dict) -> list[str]:
-    """The check lines the lane prints when both bindings' drivers report `data`."""
+def raced_report() -> dict:
+    """The live run's shape: one launch accepted, the burst's others lost the create race."""
+    data = report(throttled=False)
+    for phase in data["phases"]:
+        phase["observedAtMilliseconds"] = 102000
+    outcomes = data["phases"][0]["outcomes"]
+    outcomes[1:] = [copy.deepcopy(CONFLICT) for _ in outcomes[1:]]
+    return data
+
+
+def driven_lines(data: dict, marker: str = "BIND-") -> list[str]:
+    """The lines with `marker` that the lane prints when both drivers report `data`.
+
+    By default those are its check lines; `throttleObserved=` selects each binding's report.
+    """
     output = io.StringIO()
     built = SimpleNamespace(
         commands={"python": ["python", "-I", "old"], "node": ["node", "old", "addon"]}
@@ -330,7 +359,7 @@ def driven_lines(data: dict) -> list[str]:
             None,
             Results(probe=True),
         )
-    return [line for line in output.getvalue().splitlines() if "BIND-" in line]
+    return [line for line in output.getvalue().splitlines() if marker in line]
 
 
 def check_failure_detail(results: Results) -> None:
@@ -464,12 +493,12 @@ def check_status_detail(results: Results) -> None:
     }
     probes = [
         line
-        for line in driven_lines(rejecting_report({**platform, "httpStatus": 409}))
+        for line in driven_lines(rejecting_report({**platform, "httpStatus": 402}))
         if line.startswith("  PROBE ")
     ]
     # The six rejections `report()` supplies carry no status, so theirs reads `unknown`.
     named = len(probes) == 2 and all(
-        line.count(PLATFORM_FIELDS + "409}") == 1
+        line.count(PLATFORM_FIELDS + "402}") == 1
         and line.count("'httpStatus': 'unknown'}") == 6
         for line in probes
     )
@@ -507,12 +536,156 @@ def check_status_detail(results: Results) -> None:
     )
 
 
+def check_create_conflict(results: Results) -> None:
+    """A lost same-token create race is a named outcome; nothing else is excused by it."""
+    for binding in ("python", "node"):
+        results.check(
+            f"retry telemetry accepts a {binding} burst whose rejections "
+            "all lost the create race",
+            all(ok for _, ok in verdicts(raced_report(), binding)),
+        )
+    names = [name for name, _ in verdicts(raced_report())]
+    results.check(
+        "retry telemetry checks a create conflict in the phase that races the create alone",
+        names.count(CONFLICT_CHECK) == 1
+        and [name for name in names if "create race" in name] == [CONFLICT_CHECK],
+    )
+
+    def verdict(row: dict, name: str, phase: int = 0) -> bool | None:
+        data = raced_report()
+        data["phases"][phase]["outcomes"][1] = row
+        return dict(verdicts(data)).get(name)
+
+    def conflict(**fields: Any) -> dict:
+        row = copy.deepcopy(CONFLICT)
+        details = fields.pop("details", {})
+        row.update(fields)
+        row["details"].update(details)
+        return row
+
+    throttle = conflict(
+        code="ERR_RETRYABLE", retryable=True, details={"throttled": True}
+    )
+    # A reply's `ThrottlingException` outranks its status in the client, so a 409 it typed
+    # as throttled is a throttle: held to a throttle's typing and not to a conflict's.
+    results.check(
+        "retry telemetry holds a throttled 409 to a throttle's typing",
+        verdict(throttle, THROTTLE_CHECK) is True
+        and verdict(throttle, CONFLICT_CHECK) is True
+        and verdict(conflict(details={"throttled": True}), THROTTLE_CHECK) is False,
+    )
+    results.check(
+        "retry telemetry rejects a create conflict in a phase that replays the token",
+        verdict(conflict(), REPLAY_THROTTLE_CHECK, 1) is False,
+    )
+    # Typed exactly as a conflict is, under every status but the conflict's.
+    others = {
+        "400": 400,
+        "402": 402,
+        "404": 404,
+        "410": 410,
+        "a string": "409",
+        "a float": 409.0,
+        "a boolean": True,
+        "nothing": None,
+    }
+    for name, status in others.items():
+        results.check(
+            f"retry telemetry rejects a rejection whose status is {name} "
+            "as neither a throttle nor a create conflict",
+            verdict(conflict(httpStatus=status), THROTTLE_CHECK) is False,
+        )
+    mistyped = {
+        "with a retryable code": conflict(code="ERR_RETRYABLE"),
+        "marked retryable": conflict(retryable=True),
+        "with no throttle bit": conflict(details={"throttled": None}),
+        "that was retried": conflict(
+            details={"attemptCount": 2, "backoffSeconds": 0.3}
+        ),
+        "that reports backoff": conflict(details={"backoffSeconds": 0.3}),
+        "with no telemetry": {**conflict(), "details": None},
+    }
+    for name, row in mistyped.items():
+        results.check(
+            f"retry telemetry rejects a create conflict {name}",
+            verdict(row, CONFLICT_CHECK) is False,
+        )
+
+    # What the lane prints: a rejection it refuses keeps its status in the failing line,
+    # and each binding's report says what the run did and did not observe.
+    probes = [
+        line
+        for line in driven_lines(
+            rejecting_report({**conflict(httpStatus=400), "message": UNTYPED})
+        )
+        if line.startswith("  PROBE ")
+    ]
+    named = [line.split(" — ")[0] for line in probes] == [
+        f"  PROBE BIND-3 python {THROTTLE_CHECK}",
+        f"  PROBE BIND-4 node {THROTTLE_CHECK}",
+    ] and all(
+        line.count(PLATFORM_FIELDS + "400}") == 1 and UNTYPED not in line
+        for line in probes
+    )
+    results.check(
+        "retry telemetry fails a rejection that is neither a throttle nor a create "
+        "conflict, with its HTTP status",
+        named,
+        "" if named else repr(probes),
+    )
+    quiet = driven_lines(raced_report(), "throttleObserved=")
+    said = (
+        not [line for line in driven_lines(raced_report()) if "  PASS  " not in line]
+        and len(quiet) == 2
+        and all(
+            "throttleObserved=false " in line and line.endswith(" createConflicts=7")
+            for line in quiet
+        )
+    )
+    results.check(
+        "retry telemetry passes a run that lost create races, saying it observed "
+        "no throttle and counting the conflicts",
+        said,
+        "" if said else repr(quiet),
+    )
+    throttled = report()
+    for phase in throttled["phases"]:
+        phase["observedAtMilliseconds"] = 102000
+    throttled["phases"][0]["outcomes"][1] = conflict()
+    loud = driven_lines(throttled, "throttleObserved=")
+    said = len(loud) == 2 and all(
+        "throttleObserved=true " in line and line.endswith(" createConflicts=1")
+        for line in loud
+    )
+    results.check(
+        "retry telemetry says a throttled run observed a throttle beside its "
+        "create conflicts",
+        said,
+        "" if said else repr(loud),
+    )
+    silent = report(throttled=False)
+    for phase in silent["phases"]:
+        phase["observedAtMilliseconds"] = 102000
+    none = driven_lines(silent, "throttleObserved=")
+    said = len(none) == 2 and all(
+        "throttleObserved=false " in line and line.endswith(" createConflicts=0")
+        for line in none
+    )
+    results.check(
+        "retry telemetry says a run with every launch accepted observed no throttle "
+        "and no create conflict",
+        said,
+        "" if said else repr(none),
+    )
+
+
 def check_retry_telemetry(results: Results) -> None:
     check_baseline_retries(results)
     check_drivers(results)
     check_observation_resolution(results)
     check_failure_detail(results)
     check_status_detail(results)
+    check_create_conflict(results)
     calls = []
     bounded_plane(
         SimpleNamespace(client=lambda *args, **kwargs: calls.append((args, kwargs)))

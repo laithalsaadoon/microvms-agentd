@@ -13,6 +13,85 @@ CONTRIBUTING.md, "Changelog", says how to write one.
 
 <!-- towncrier release notes start -->
 
+## [1.4.0] - 2026-12-25
+
+### Changed
+
+- **The documentation of `microvms_protocol::tunnel::close::IDENTITY_REFUSED` covers every
+  refusal the daemon sends it for (#585).** The daemon closes with 4403 when the identity
+  handshake fails and when the caller does not confirm the session; the documentation still
+  called it one code for "all three" causes, a list that #585 removed.
+- **The npm package's loader comes from @napi-rs/cli 3.10.9 (#748).** It exports the same
+  names, and `index.d.ts` and the addons are byte-identical to 3.10.8's. Two loading paths
+  changed: on FreeBSD ppc64, a platform this package publishes no addon for, the loader now
+  looks for one before it fails; and when a package-level fallback swaps the native binding
+  for a generated WASI loader, `__napiBindingTarget` reports that loader's flavor, where it
+  reported `'native'`.
+- **`SigstoreVerifier` checks the daemon release with `sigstore-verify` 0.16.0 (#749).**
+  `sigstore-verify`, `sigstore-trust-root` and `sigstore-types` move from 0.15.0 to 0.16.0
+  together, as the verifier takes the other two's types. The check is the same: the certificate
+  chain to Fulcio, the SCT, the Rekor inclusion proof, checkpoint and SET, the release workflow's
+  identity and issuer matched exactly, and the SLSA provenance predicate, offline against the
+  embedded public-good trusted root, which 0.16.0 carries unchanged from 0.15.0. No source
+  changes: the one breaking change in 0.16.0 is to `sigstore-trust-root`'s embedded signing
+  config accessors, which this crate doesn't call.
+- **`ARCHITECTURES` lists `X86_64` and `CHIPSETS` lists `INTEL`, as the Lambda MicroVMs service
+  model has since 2026-11-05 (#758).** Both constants follow the model's enums, and
+  `microvm constants --emit-json` prints the new values. Image builds still send `ARM_64`, the
+  first entry, because agentd ships an aarch64 binary only. Both arrays grow from one
+  element to two, so code that names the type `[&str; 1]` or destructures the array needs a
+  change to build against this release.
+- **The wrong-architecture and x86-rate refusals say this client builds ARM64 images only (#758).**
+  The messages from `microvm doctor --binary`, the daemon preflight on every build path, and
+  `RateTable::from_catalog` name the client, because the service lists `X86_64` on managed image
+  `al2023-1` version 3 (us-east-1, 2026-11-09, API 2025-09-09). The refusals keep their error
+  kinds and exit codes; only the message text differs.
+- **The npm package's loader comes from @napi-rs/cli 3.12.0 (#793).** It exports the same
+  names, and `index.d.ts` and the addon are byte-identical to 3.11.1's. One loading path
+  changed: with `NAPI_RS_ENFORCE_VERSION_CHECK` set, the loader compares a per-platform
+  package's version with SemVer build metadata (a `+...` suffix) removed, where it compared
+  the whole string. This package ships its addons inside itself and names no per-platform
+  package, so the loader reaches that check only after the bundled addon fails to load.
+
+### Fixed
+
+- **`microvm cost` and the bindings' cost reports no longer carry the stale-rates warning
+  (#796).** The pinned us-east-1 rate table said it was retrieved 2026-08-07, and a table warns
+  once it is more than 90 days old, so every report carried the warning. The AWS Pricing API
+  (us-east-1, API version `2017-10-15`) returned the same rates on 2026-12-22 as on 2026-08-07,
+  so the table now carries that date, and no rate and no estimate changes.
+- **An event stream that packs many small events into one read no longer stalls the client (#797).**
+  Wherever the client follows a command's output as it arrives, such as `microvm exec --stream`
+  and `ExecHandle.stream()` in the Python and Node.js SDKs, it searched the rest of each read
+  again for every event in it, so the time to parse one read grew with the square of the
+  number of events it held. While it parsed, output, the idle timeout and cancellation all
+  waited. Parsing a read now takes time in proportion to its size. The events delivered, their
+  order and the 4 MiB ceiling on undelimited data are unchanged.
+- **A token-mint reply that fails to parse no longer puts the token in the error (#797).** When
+  the reply to `CreateMicrovmAuthToken` or `CreateMicrovmShellAuthToken` didn't match the shape
+  this client reads, the error quoted the offending value and up to 512 characters of the body,
+  and kept the parser's error as its cause, so the token could reach CLI output, a Python
+  exception and its cause, or a JavaScript error message. The error now names the operation,
+  where the parse failed and the reply's top-level member names with their JSON types, withholds
+  every value, and has no parser cause. Its kind is unchanged.
+- **Bringing files back from a VM skips every spelling of `.git` the host's filesystem opens as that directory (#797).**
+  The `artifacts` of `microvm run <DIR>`, `Session.download_dir` in Python and `downloadDir` in
+  Node.js never write under `.git`, because a workload could otherwise plant a file that git
+  runs on your machine. The check compared the exact spelling only. A member whose name the
+  host's filesystem resolves to the same directory was written when a glob selected it: a
+  different letter case on a case-insensitive volume, which is the default on macOS and
+  Windows, and on NTFS and HFS+ the other forms git itself refuses in a tree (trailing dots or
+  spaces, a stream suffix, a backslash, the 8.3 short name, and ignored zero-width code
+  points). All of them are now skipped on every host, like `.git`. Names that only start like
+  it, such as `.gitignore`, `.github` and `.gitattributes`, are still written. A Linux host on
+  a case-sensitive filesystem was not affected. If you run on macOS or Windows and bring files
+  back with a broad glob into a directory that is a git repository, upgrade.
+- **`microvm discovery` reads `--agent-token-file` and warns on a literal `--agent-token` (#797).**
+  The command accepted `--agent-token-file` but never read the file, and failed with
+  "--agent-token is required unless --name is given". It now takes the token from a protected
+  file, or from stdin with `-`, and prints the same warning for a literal `--agent-token` that
+  the other attached commands print.
+
 ## [1.3.0] - 2026-10-25
 
 ### Added

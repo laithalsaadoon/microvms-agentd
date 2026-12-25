@@ -37,7 +37,11 @@ from selftest.ensure_image import check_ensure_image_section
 from selftest.harness import check_run_section
 from selftest.image_versions import check_image_versions_section
 from selftest.isolated_image import check_isolated_known_vm
-from selftest.local import check_doctor_region_lines, check_preflight_lines
+from selftest.local import (
+    check_doctor_region_lines,
+    check_preflight_lines,
+    check_unlisted_region_verdict,
+)
 from selftest.names import check_terminate_fallback
 from selftest.native_box import check_native_box
 from selftest.platform_measurements import check_platform_measurements
@@ -80,6 +84,7 @@ def self_test() -> int:
         check_posture_lines(results)
         check_execution_role_policy(results)
         check_preflight_lines(results)
+        check_unlisted_region_verdict(results)
         check_doctor_region_lines(results)
         check_policy_lane(results)
         check_default_user(results)

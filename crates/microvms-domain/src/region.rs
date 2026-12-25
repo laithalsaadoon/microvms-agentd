@@ -5,7 +5,8 @@
 //! # Why any name
 //!
 //! AWS adds MicroVMs regions faster than a client release can follow: it launched in five
-//! regions on 2026-06-22, five more on 2026-08-19 and four more on 2026-10-22. A client that
+//! regions on 2026-06-22, five more on 2026-08-19, four more on 2026-10-22 and seven more on
+//! 2026-11-20. A client that
 //! refuses a region AWS has launched in is wrong for every caller there until its next
 //! release, so since 1.3.0 [`Region`] parses any well-formed region name, as `aws-types`'
 //! `Region` does, and keeps the measured set as data in [`MEASURED_REGIONS`].
@@ -17,15 +18,18 @@
 //! such as tagging an image on creation, returns the same response (measured 2026-10-17,
 //! us-east-1, API 2025-09-09; docs/PLATFORM.md). Nothing before that call can tell the two
 //! apart: the service model's `endpointPrefix` is `lambda`, so an endpoint resolves for
-//! every region, and a `ListMicrovms` that answers is not evidence either, since regions
-//! AWS lists as planned, such as `ca-central-1`, answered it on 2026-10-24. So the client
-//! reports instead of refusing. When that response arrives for a region outside
+//! every region, and a `ListMicrovms` that answers is not evidence either: `ca-central-1`
+//! answered it on 2026-10-24, four weeks before an AWS launch post named the region, and on
+//! 2026-12-25 it answered in every region the test account has enabled (API 2025-09-09). So
+//! the client reports instead of refusing. When that response arrives for a region outside
 //! [`MEASURED_REGIONS`], the error names the region as a cause to verify alongside the IAM
 //! policy (TRAP-6), and `preflight`'s region line reports the region as unmeasured, as an
 //! advisory.
 //!
 //! [`MEASURED_REGIONS`] is the 14 regions the Pricing API priced MicroVMs in on 2026-10-24,
-//! which are the 14 AWS's launch posts name. No SDK call states the set:
+//! which are the 14 AWS's launch posts named by then. It lacks the seven regions of the
+//! 2026-11-20 launch post, `us-west-1` among them, so a region outside it can be one AWS
+//! runs MicroVMs in. No SDK call states the set:
 //! `get_available_endpoints` returns an empty list while `get_available_regions` returns all
 //! 34 Lambda regions.
 //!
@@ -324,8 +328,9 @@ mod tests {
         }
     }
 
-    /// A region AWS has not launched MicroVMs in still parses, and says it is unmeasured.
-    /// `us-west-1` answered `ListMicrovms` with the null-message denial on 2026-10-24.
+    /// A region outside the measured list still parses, and says it is unmeasured.
+    /// `us-west-1` answered `ListMicrovms` with the null-message denial on 2026-10-24 and
+    /// with a listing on 2026-12-25 (API version 2025-09-09).
     #[test]
     fn an_unmeasured_region_parses_and_reports_it() {
         for name in ["us-west-1", "ca-central-1", "us-gov-west-1", "us-east-3"] {
