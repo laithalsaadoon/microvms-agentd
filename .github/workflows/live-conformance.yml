@@ -187,7 +187,7 @@ jobs:
       # Setup uses the observed two-hour role maximum. The suite uses refreshable
       # web identity below; cleanup obtains another session after the suite.
       - name: assume AWS role
-        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6
         with:
           role-to-assume: ${{ secrets.LIVE_CONFORMANCE_ROLE_ARN }}
           aws-region: ${{ inputs.region }}
@@ -278,7 +278,7 @@ jobs:
       - name: refresh AWS role for cleanup
         if: always()
         timeout-minutes: 3
-        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6
         with:
           role-to-assume: ${{ secrets.LIVE_CONFORMANCE_ROLE_ARN }}
           aws-region: ${{ inputs.region }}
